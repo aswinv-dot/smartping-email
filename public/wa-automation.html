@@ -584,8 +584,8 @@ async function testCampaign(name) {
   const c = campaigns.find(c=>c.campaign_name===name); if(!c) return;
   const btn = document.getElementById(`test-btn-${name}`);
   const result = document.getElementById(`test-result-${name}`);
-  const APIKEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY3NmU5MTQ2ZjJjOGUzMGJlY2FlMDVkYiIsIm5hbWUiOiJUZXJyYXRlcm4iLCJhcHBOYW1lIjoiQWlTZW5zeSIsImNsaWVudElkIjoiNjc2ZTkxNDZmMmM4ZTMwYmVjYWUwNWNlIiwiYWN0aXZlUGxhbiI6IlBST19NT05USExZIiwiaWF0IjoxNzY5Njc2MzQ2fQ.Oj6veBiRUaPtWZ1yaVgTAp-q_JvCfXC8zuU42_T4rM4";
-  const SMARTPING_URL = "https://backend.api-wa.co/campaign/smartping/api/v2";
+  const APIKEY = 'server-side';
+  const SMARTPING_URL = "/api/whatsapp/smartping";
   const TEST_PHONE = "917094956963";
 
   btn.disabled=true; btn.textContent='Sending...';
