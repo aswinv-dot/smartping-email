@@ -235,6 +235,15 @@ export default async function handler(req, res) {
     let sent = 0, failed = 0;
     let remaining = MAX_PER_TICK;
     const sendLogs = [];
+    // Each email's log row is saved the moment it is sent (not after the whole
+    // loop), so Infobip's delivery report finds its row when it arrives.
+    const pendingInserts = [];
+    const logRow = (row) => {
+      sendLogs.push(row);
+      pendingInserts.push(sb.from('email_sends').insert(row).then(({ error }) => {
+        if (error) console.error('email_sends insert failed:', error.message);
+      }));
+    };
     const poolUpdates = [];
 
     for (const { contact, step } of due) {
@@ -253,20 +262,17 @@ export default async function handler(req, res) {
         const { messageId } = await sendInfobipEmail({ from, to: contact.email, subject: draft.subject, html, text, notifyUrl });
 
         // email_sends now has infobip_message_id, so delivery/open/click reports can match this row.
-        sendLogs.push({ id: messageId, infobip_message_id: messageId, draft_id: draft.id, email: contact.email, status: 'sent', sent_at: new Date().toISOString(), source: 'automation', automation_step: step.step_number });
+        logRow({ id: messageId, infobip_message_id: messageId, draft_id: draft.id, email: contact.email, status: 'sent', sent_at: new Date().toISOString(), source: 'automation', automation_step: step.step_number });
         poolUpdates.push({ id: contact.id, current_step: step.step_number, last_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() });
         sent++; remaining--;
       } catch (e) {
         console.error(`automation send failed for ${contact.email}:`, e.message);
-        sendLogs.push({ id: `auto_${contact.email}_err_${Date.now()}`, draft_id: draft.id, email: contact.email, status: 'failed', source: 'automation', automation_step: step.step_number });
+        logRow({ id: `auto_${contact.email}_err_${Date.now()}`, draft_id: draft.id, email: contact.email, status: 'failed', source: 'automation', automation_step: step.step_number });
         failed++;
       }
     }
 
-    if (sendLogs.length) {
-      const { error: insertErr } = await sb.from('email_sends').insert(sendLogs);
-      if (insertErr) console.error('email_sends insert failed:', insertErr.message);
-    }
+    await Promise.all(pendingInserts);
     await Promise.all(poolUpdates.map(u => {
       const { id, ...patch } = u;
       return sb.from('email_automation_pool').update(patch).eq('id', id);

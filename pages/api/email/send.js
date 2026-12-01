@@ -83,6 +83,15 @@ export default async function handler(req, res) {
 
     let sent = 0, failed = 0, skipped = 0, already = 0;
     const logs = [];
+    // Each email's log row is saved the moment it is sent (not after the whole
+    // loop), so Infobip's delivery report finds its row when it arrives.
+    const pendingInserts = [];
+    const logRow = (row) => {
+      logs.push(row);
+      pendingInserts.push(sb.from('email_sends').insert(row).then(({ error }) => {
+        if (error) console.error('email_sends insert failed:', error.message);
+      }));
+    };
     for (const c of contacts) {
       const em = (c.email || '').toLowerCase();
       if (unsubSet.has(em)) { skipped++; continue; }
@@ -103,15 +112,15 @@ export default async function handler(req, res) {
           notifyUrl,
         });
 
-        logs.push({ id: messageId, draft_id, email: c.email, status: 'sent', infobip_message_id: messageId });
+        logRow({ id: messageId, draft_id, email: c.email, status: 'sent', infobip_message_id: messageId });
         sent++;
       } catch (e) {
-        logs.push({ id: `${draft_id}_${c.email}_err_${Date.now()}`, draft_id, email: c.email, status: 'failed', error: e.message });
+        logRow({ id: `${draft_id}_${c.email}_err_${Date.now()}`, draft_id, email: c.email, status: 'failed', error: e.message });
         failed++;
       }
     }
 
-    if (logs.length) await sb.from('email_sends').insert(logs);
+    await Promise.all(pendingInserts);
 
     const sentEmails = logs.filter(l => l.status === 'sent').map(l => l.email);
     if (sentEmails.length) {
