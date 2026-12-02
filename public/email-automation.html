@@ -225,7 +225,7 @@ function renderSequence(){
       <div class="step-num">${i+1}</div>
       <select class="form-select" onchange="sequenceSteps[${i}].draft_id=this.value">
         <option value="">Select a draft...</option>
-        ${drafts.map(d=>`<option value="${d.id}" ${d.id===s.draft_id?'selected':''}>${esc(d.subject||'(no subject)')}</option>`).join('')}
+        ${drafts.map(d=>`<option value="${d.id}" ${d.id===s.draft_id?'selected':''}>${esc((d.campaign_name?d.campaign_name+' — ':'')+(d.subject||'(no subject)'))}</option>`).join('')}
       </select>
       <input class="form-input" type="number" min="1" value="${s.delay_days}" placeholder="Delay (days)" onchange="sequenceSteps[${i}].delay_days=this.value" title="Days after this step before the next is due"/>
       <button class="btn-danger" style="padding:5px 8px" onclick="removeStep(${i})">×</button>
