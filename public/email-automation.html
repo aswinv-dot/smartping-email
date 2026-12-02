@@ -105,9 +105,11 @@ textarea.form-input{resize:vertical;min-height:70px;font-family:monospace;font-s
       <button class="btn-amber" onclick="controlEngine('pause')">⏸ Pause</button>
       <button class="btn-danger" style="padding:10px 22px;font-size:13px" onclick="controlEngine('stop')">⏹ Stop</button>
       <button class="btn-ghost" onclick="runNow()">Run Now (manual tick)</button>
+      <button class="btn-ghost" id="check-btn" onclick="checkToday()">Check &amp; Run Today</button>
       <span class="status-msg" id="engine-msg"></span>
     </div>
-    <div class="form-hint" style="margin-top:10px">Two automatic ticks a day: pool syncs from Metabase at 8:00 PM IST, sending happens at 9:00 PM IST — every pool contact due their next step gets it (up to 300 sends per tick as a safety cap). "Run Now" below does both immediately, for testing. Sending is skipped entirely while the engine is stopped/paused.</div>
+    <div id="check-panel" style="display:none;margin-top:12px;padding:14px 16px;border:1px solid var(--border,#e2e8f0);border-radius:10px;font-size:13px;line-height:1.6"></div>
+    <div class="form-hint" style="margin-top:10px">Two automatic checks a day, at 5:30 PM and 9:30 PM IST (after the 4 PM and 8 PM webinars): each one pulls today's webinar attendees from Metabase, adds new leads to the pool and sends — new leads get Step 1 the same day, and every pool contact due their next step gets it (up to 300 sends per check as a safety cap). "Check &amp; Run Today" shows what is still pending and lets you run it. "Run Now" does a sync and send immediately, for testing. Sending is skipped entirely while the engine is stopped/paused.</div>
   </div>
 
   <!-- PER-STEP ANALYTICS -->
@@ -283,6 +285,47 @@ async function controlEngine(action){
     flash('engine-msg', `✓ Engine ${action}ed`, 'ok');
     loadStatus();
   }catch(e){ flash('engine-msg','Failed: '+e.message,'err'); }
+}
+async function checkToday(){
+  const p = document.getElementById('check-panel'), b = document.getElementById('check-btn');
+  p.style.display = 'block'; p.innerHTML = 'Checking today...'; b.disabled = true;
+  try{
+    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'check'})});
+    const d = await r.json();
+    if(d.error) throw new Error(d.error);
+    const newLeads = d.has_step1 ? (d.new_leads||0) : 0;
+    const total = newLeads + (d.due_existing||0);
+    const running = d.engine === 'running';
+    const sample = (d.new_leads_sample||[]).map(x=>esc(x.fullname||x.email)+' ('+esc(x.email)+')').join(', ');
+    let h = '<div><b>Engine:</b> '+esc(String(d.engine).toUpperCase())+' &nbsp;|&nbsp; <b>Sent today:</b> '+d.sent_today+' &nbsp;|&nbsp; <b>Failed today:</b> '+d.failed_today+'</div>';
+    h += '<div><b>New leads from today\'s webinars, not in the pool yet:</b> '+(d.new_leads||0)+(sample?'<br><span style="color:var(--muted2)">'+sample+(d.new_leads>10?' …':'')+'</span>':'')+'</div>';
+    h += '<div><b>People in the pool due their next step today:</b> '+(d.due_existing||0)+'</div>';
+    if(!d.has_step1) h += '<div style="color:#b45309">No Step 1 in the sequence yet, so new leads cannot be sent.</div>';
+    if(total === 0){
+      h += '<div style="margin-top:8px"><b>✓ All done for today. Nothing is waiting.</b></div>';
+    } else if(!running){
+      h += '<div style="margin-top:8px;color:#b45309"><b>Turn the engine on to send.</b> Press ▶ Start above, then check again.</div>';
+      h += '<div style="margin-top:6px"><button class="btn-ghost" disabled>Run now — engine is '+esc(d.engine)+'</button></div>';
+    } else {
+      h += '<div style="margin-top:8px"><button class="btn-green" id="run-checked-btn" onclick="runChecked()">Run now — add '+newLeads+' and send '+total+'</button></div>';
+    }
+    p.innerHTML = h;
+  }catch(e){ p.innerHTML = '<span style="color:#b91c1c">Check failed: '+esc(e.message)+'</span>'; }
+  b.disabled = false;
+}
+async function runChecked(){
+  const p = document.getElementById('check-panel'), btn = document.getElementById('run-checked-btn');
+  if(btn) btn.disabled = true;
+  p.innerHTML += '<div style="margin-top:8px">Running...</div>';
+  try{
+    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'both'})});
+    const d = await r.json();
+    if(d.error) throw new Error(d.error);
+    p.innerHTML = d.skipped
+      ? '<b>Skipped:</b> '+esc(d.reason)
+      : '<b>✓ Done.</b> Added '+((d.sync&&d.sync.added)||0)+' new leads, sent '+d.sent+', failed '+d.failed+(d.capped?' (safety cap reached — some are still due)':'')+'.';
+    loadStatus(); loadPool(); loadAnalytics();
+  }catch(e){ p.innerHTML = '<span style="color:#b91c1c">Run failed: '+esc(e.message)+'</span>'; }
 }
 async function runNow(){
   flash('engine-msg','Running tick...','ok');

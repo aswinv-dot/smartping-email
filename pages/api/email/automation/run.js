@@ -91,7 +91,7 @@ function istDateKey(v) {
 //     their status — are never re-added or reset (on_conflict do nothing).
 //  2. REFRESH — for every lead already in the pool who appears in the card,
 //     current_status / current_stage are updated to what the card says now.
-async function syncPoolFromMetabase() {
+async function syncPoolFromMetabase(dryRun = false) {
   const res = await fetch(METABASE_EMAIL_URL, { headers: { 'Accept-Encoding': 'identity' } });
   const rows = await res.json();
   if (!Array.isArray(rows)) throw new Error('Metabase returned an unexpected response');
@@ -119,6 +119,7 @@ async function syncPoolFromMetabase() {
   const nowIso = new Date().toISOString();
 
   let added = 0;
+  let wouldAdd = 0, sample = [];
   if (entrants.length) {
     const { data: existing } = await fetchAllRows(() => sb.from('email_automation_pool').select('id,email'));
     const existingSet = new Set((existing || []).map(e => e.email.toLowerCase()));
@@ -129,12 +130,17 @@ async function syncPoolFromMetabase() {
         initial_status: c.status, initial_stage: c.stage,
         current_status: c.status, current_stage: c.stage, current_updated_at: nowIso,
       }));
-    if (toInsert.length) {
+    wouldAdd = toInsert.length;
+    sample = toInsert.slice(0, 10).map(c => ({ fullname: c.fullname, email: c.email }));
+    if (toInsert.length && !dryRun) {
       const { error } = await sb.from('email_automation_pool').upsert(toInsert, { onConflict: 'email', ignoreDuplicates: true });
       if (error) throw error;
       added = toInsert.length;
     }
   }
+
+  // Check-only mode (the "Check & Run Today" button): report, change nothing.
+  if (dryRun) return { matched: entrants.length, added: 0, would_add: wouldAdd, sample };
 
   // Refresh current status/stage for leads already in the pool.
   let refreshed = 0;
@@ -158,6 +164,29 @@ async function syncPoolFromMetabase() {
   return { matched: entrants.length, added, refreshed };
 }
 
+// Works out who is due their next step. Pure (no database writes), so the
+// real run and the check-only mode always agree.
+function computeDue(pool, sequence, unsubSet, now) {
+  const due = [];
+  const toComplete = [];
+  const toRemove = []; // unsubscribed mid-sequence — distinct from finishing the sequence
+  for (const contact of pool) {
+    if (unsubSet.has(contact.email.toLowerCase())) { toRemove.push(contact.id); continue; }
+
+    const nextStepNum = contact.current_step + 1;
+    const step = sequence.find(s => s.step_number === nextStepNum);
+    if (!step) { toComplete.push(contact.id); continue; } // sequence exhausted
+
+    if (contact.current_step === 0) { due.push({ contact, step }); continue; } // never sent — due immediately
+
+    const prevStep = sequence.find(s => s.step_number === contact.current_step);
+    const delayDays = prevStep?.delay_days || 1;
+    const daysSince = istDayNumber(now) - istDayNumber(new Date(contact.last_sent_at).getTime());
+    if (daysSince >= delayDays) due.push({ contact, step });
+  }
+  return { due, toComplete, toRemove };
+}
+
 // Two separate daily moments, driven by `phase` in the POST body (see
 // cron/index.js for the schedule):
 //  - phase 'sync' — 3PM IST. Pulls Metabase, adds newly-matched contacts
@@ -175,6 +204,40 @@ export default async function handler(req, res) {
   try {
     const phase = req.body?.phase || 'both';
     let sync = null;
+
+    // phase 'check' — read-only. Powers the "Check & Run Today" button: says who
+    // is not in the pool yet and who is due, sends and changes nothing. Works
+    // whatever the engine status is.
+    if (phase === 'check') {
+      const syncCheck = await syncPoolFromMetabase(true);
+      const { data: state } = await sb.from('email_automation_state').select('*').eq('id', 'default').single();
+      const { data: sequence } = await sb.from('email_automation_sequence').select('step_number,delay_days').order('step_number', { ascending: true });
+      const { data: pool, error: poolErr } = await fetchAllRows(() => sb.from('email_automation_pool').select('*').eq('status', 'active'));
+      if (poolErr) throw poolErr;
+      const { data: unsubs } = await sb.from('email_unsubscribes').select('email');
+      const unsubSet = new Set((unsubs || []).map(u => u.email.toLowerCase()));
+      const { due } = computeDue(pool, sequence || [], unsubSet, Date.now());
+
+      const istToday = new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
+      const startIso = new Date(`${istToday}T00:00:00+05:30`).toISOString();
+      const countToday = (status) => sb.from('email_sends').select('id', { count: 'exact', head: true })
+        .eq('source', 'automation').eq('status', status).gte('sent_at', startIso);
+      const [{ count: sentToday }, { count: failedToday }] = await Promise.all([countToday('sent'), countToday('failed')]);
+
+      return res.status(200).json({
+        success: true, phase: 'check',
+        engine: state?.status || 'stopped',
+        matched_today: syncCheck.matched,
+        new_leads: syncCheck.would_add || 0,
+        new_leads_sample: syncCheck.sample || [],
+        due_existing: due.length,
+        has_step1: (sequence || []).some(s => s.step_number === 1),
+        sent_today: sentToday || 0,
+        failed_today: failedToday || 0,
+        last_run_at: state?.last_run_at || null,
+        last_sync_at: state?.last_sync_at || null,
+      });
+    }
 
     if (phase === 'sync' || phase === 'both') {
       sync = await syncPoolFromMetabase();
@@ -203,24 +266,7 @@ export default async function handler(req, res) {
     const { data: unsubs } = await sb.from('email_unsubscribes').select('email');
     const unsubSet = new Set((unsubs || []).map(u => u.email.toLowerCase()));
 
-    const now = Date.now();
-    const due = [];
-    const toComplete = [];
-    const toRemove = []; // unsubscribed mid-sequence — distinct from finishing the sequence
-    for (const contact of pool) {
-      if (unsubSet.has(contact.email.toLowerCase())) { toRemove.push(contact.id); continue; }
-
-      const nextStepNum = contact.current_step + 1;
-      const step = sequence.find(s => s.step_number === nextStepNum);
-      if (!step) { toComplete.push(contact.id); continue; } // sequence exhausted
-
-      if (contact.current_step === 0) { due.push({ contact, step }); continue; } // never sent — due immediately
-
-      const prevStep = sequence.find(s => s.step_number === contact.current_step);
-      const delayDays = prevStep?.delay_days || 1;
-      const daysSince = istDayNumber(now) - istDayNumber(new Date(contact.last_sent_at).getTime());
-      if (daysSince >= delayDays) due.push({ contact, step });
-    }
+    const { due, toComplete, toRemove } = computeDue(pool, sequence, unsubSet, Date.now());
 
     await Promise.all([
       toComplete.length ? sb.from('email_automation_pool').update({ status: 'completed', updated_at: new Date().toISOString() }).in('id', toComplete) : null,
