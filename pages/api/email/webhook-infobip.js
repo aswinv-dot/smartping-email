@@ -16,7 +16,7 @@ const sb = createClient(
 
 function classify(r) {
   const group = String(r?.status?.groupName || '').toUpperCase();
-  const type = String(r?.eventType || r?.type || r?.event || r?.trackingType || '').toUpperCase();
+  const type = String(r?.notificationType || r?.eventType || r?.type || r?.event || r?.trackingType || '').toUpperCase();
   const k = group || type;
   if (k === 'DELIVERED') return 'delivered';
   if (k === 'SEEN' || k === 'OPEN' || k === 'OPENED') return 'opened';
@@ -33,7 +33,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
     const body = req.body;
-    const results = Array.isArray(body) ? body : (body?.results || body?.events || body?.trackingEvents || []);
+    const results = Array.isArray(body) ? body : (body?.results || body?.events || body?.trackingEvents || (body?.notificationType ? [body] : []));
 
     if (results.length) {
       try { console.log('[infobip-webhook]', results.length, 'item(s); first:', JSON.stringify(results[0]).slice(0, 1500)); } catch (e) {}
