@@ -171,7 +171,7 @@ async function runEmailAutomationPhase(phase) {
     log(`Email automation ${phase} tick failed: ${e.message}`);
   }
 }
-cron.schedule('23 11 * * *', () => runEmailAutomationPhase('sync'), { timezone: 'UTC' });
-cron.schedule('30 11 * * *', () => runEmailAutomationPhase('send'), { timezone: 'UTC' });
+cron.schedule('0 12 * * *', () => runEmailAutomationPhase('both'), { timezone: 'UTC' }); // 5:30 PM IST
+cron.schedule('0 16 * * *', () => runEmailAutomationPhase('both'), { timezone: 'UTC' }); // 9:30 PM IST
 
-log('Service running — email campaign queue polling every 4s, automation ticks at 4:53PM/5:00PM IST');
+log('Service running — email campaign queue polling every 4s, automation checks at 5:30PM/9:30PM IST');

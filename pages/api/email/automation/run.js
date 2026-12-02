@@ -62,8 +62,9 @@ const MAX_PER_TICK = 300;
 // 24h" check made most contacts miss the next day's tick and slip a full day
 // (every step took 2 days). Comparing IST dates keeps "1 day" = next day's tick.
 const IST_OFFSET_MS = 330 * 60000;
-// How many past IST days of webinar attendees enter the pool on each sync.
-// 1 = yesterday only. Temporarily 3 (yesterday + 2 days before).
+// How many IST days of webinar attendees enter the pool on each sync,
+// counting TODAY as day 1. 1 = today only (same-day drip: attendees are
+// added and emailed at the 5:30 PM / 9:30 PM checks, after each webinar).
 const ENTRY_DAYS = 1;
 const istDayNumber = (ms) => Math.floor((ms + IST_OFFSET_MS) / 86400000);
 
@@ -113,7 +114,7 @@ async function syncPoolFromMetabase() {
   const unique = [...byEmail.values()];
 
   const entryDates = new Set();
-  for (let i = 1; i <= ENTRY_DAYS; i++) entryDates.add(new Date(Date.now() + IST_OFFSET_MS - i * 86400000).toISOString().slice(0, 10));
+  for (let i = 0; i < ENTRY_DAYS; i++) entryDates.add(new Date(Date.now() + IST_OFFSET_MS - i * 86400000).toISOString().slice(0, 10));
   const entrants = unique.filter(c => entryDates.has(c.lastAttended));
   const nowIso = new Date().toISOString();
 
