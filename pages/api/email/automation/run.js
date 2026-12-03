@@ -63,9 +63,11 @@ const MAX_PER_TICK = 300;
 // (every step took 2 days). Comparing IST dates keeps "1 day" = next day's tick.
 const IST_OFFSET_MS = 330 * 60000;
 // How many IST days of webinar attendees enter the pool on each sync,
-// counting TODAY as day 1. 1 = today only (same-day drip: attendees are
-// added and emailed at the 5:30 PM / 9:30 PM checks, after each webinar).
-const ENTRY_DAYS = 1;
+// counting TODAY as day 1. 2 = today + yesterday: attendees are added and
+// emailed at the 5:30 PM / 9:30 PM checks the same day, and anyone a check
+// missed (late attendance data, a down cron) is picked up the next day.
+// Nobody is emailed twice: the pool is deduped by email (any status).
+const ENTRY_DAYS = 2;
 const istDayNumber = (ms) => Math.floor((ms + IST_OFFSET_MS) / 86400000);
 
 // Metabase can return a date as "2026-11-22", "2026-11-22T00:00:00+05:30" or
