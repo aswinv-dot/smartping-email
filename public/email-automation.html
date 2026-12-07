@@ -196,6 +196,30 @@ textarea.form-input{resize:vertical;min-height:70px;font-family:monospace;font-s
     </div>
   </div>
 
+  <!-- BAD EMAILS -->
+  <div class="card" id="bad-card">
+    <div class="sec-label">Bad emails — held back or bounced</div>
+    <div class="btn-row" style="margin-bottom:8px">
+      <button class="btn-ghost" id="bad-tab-blocked" onclick="setBadTab('blocked')">Blocked by validator (0)</button>
+      <button class="btn-ghost" id="bad-tab-bounced" onclick="setBadTab('bounced')">Bounced / rejected (0)</button>
+      <button class="btn-ghost" id="bad-tab-manual" onclick="setBadTab('manual')">Removed by hand (0)</button>
+      <button class="btn-ghost" onclick="loadBad()">⟳ Refresh</button>
+    </div>
+    <div class="form-hint" id="bad-hint" style="margin-bottom:8px"></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+      <input id="bad-search" class="form-input" style="width:220px;padding:6px 10px" placeholder="Search email / name" oninput="renderBad()"/>
+      <button class="btn-green" id="bad-push-btn" onclick="pushSelected()" disabled>Push selected (0)</button>
+      <span class="status-msg" id="bad-msg"></span>
+    </div>
+    <div id="bad-result" style="display:none;margin-bottom:10px;padding:12px 14px;border:1px solid var(--border,#e2e8f0);border-radius:10px;font-size:13px;line-height:1.6"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:34px"><input type="checkbox" id="bad-all" onchange="toggleBadAll(this.checked)"/></th><th>Email</th><th>Name</th><th id="bad-reason-h">Reason</th><th>When</th><th>Step</th><th>Pool status</th></tr></thead>
+        <tbody id="bad-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
 </div>
 
 <script>
@@ -459,6 +483,89 @@ async function loadConversion(){
   }catch(e){ const h=document.getElementById('cv-hint'); if(h) h.textContent='Could not load conversion: '+e.message; }
 }
 loadConversion();
+
+// ---- Bad emails panel ----
+let badData = {blocked:[], bounced:[], manual:[]}, badTab = 'blocked', badSel = new Set(), badCols = true;
+const BAD_HINTS = {
+  blocked: 'Addresses the validator rejected (bad format, blocked domain, invalid Gmail name, or a domain that cannot receive mail). They were never emailed. Tick any that are actually fine and push them.',
+  bounced: 'Infobip reported these as not delivered or rejected. They are dead addresses, so they cannot be pushed (sending again would hurt your sender reputation).',
+  manual: 'Removed by hand (SQL or the Remove button), not by the validator. Unsubscribed addresses are never shown and can never be pushed.'
+};
+async function loadBad(){
+  try{
+    const r = await fetch('/api/email/automation/bad'); const d = await r.json();
+    if(d.error) throw new Error(d.error);
+    badData = d; badCols = d.columns_ready !== false;
+    const keep = new Set([...badSel].filter(e => (badData[badTab]||[]).some(x => x.email === e)));
+    badSel = keep;
+    renderBad();
+  }catch(e){ const h=document.getElementById('bad-hint'); if(h) h.textContent='Could not load bad emails: '+e.message; }
+}
+function setBadTab(t){ badTab = t; badSel = new Set(); document.getElementById('bad-all').checked = false; renderBad(); }
+function renderBad(){
+  const c = badData.counts || {};
+  ['blocked','bounced','manual'].forEach(t => {
+    const b = document.getElementById('bad-tab-'+t); if(!b) return;
+    const label = {blocked:'Blocked by validator', bounced:'Bounced / rejected', manual:'Removed by hand'}[t];
+    b.textContent = label+' ('+(c[t]||0)+')';
+    b.style.fontWeight = t === badTab ? '700' : '400';
+    b.style.outline = t === badTab ? '2px solid #16a34a' : 'none';
+  });
+  let hint = BAD_HINTS[badTab];
+  if(!badCols && badTab === 'blocked') hint += ' (Block reasons are not being saved yet. Run the SQL step to add the columns.)';
+  document.getElementById('bad-hint').textContent = hint;
+  const pushable = badTab !== 'bounced';
+  document.getElementById('bad-reason-h').textContent = badTab === 'bounced' ? 'Error from Infobip' : (badTab === 'blocked' ? 'Reason blocked' : 'Reason');
+  document.getElementById('bad-all').style.display = pushable ? '' : 'none';
+  document.getElementById('bad-push-btn').style.display = pushable ? '' : 'none';
+  const q = (document.getElementById('bad-search').value || '').toLowerCase().trim();
+  let rows = (badData[badTab] || []);
+  if(q) rows = rows.filter(x => (x.email||'').toLowerCase().includes(q) || (x.fullname||'').toLowerCase().includes(q));
+  document.getElementById('bad-tbody').innerHTML = rows.length ? rows.map(x => `
+    <tr>
+      <td>${pushable ? '<input type="checkbox" class="bad-chk" data-email="'+esc(x.email)+'" '+(badSel.has(x.email)?'checked':'')+' onchange="toggleBad(this)"/>' : ''}</td>
+      <td>${esc(x.email)}</td>
+      <td>${esc(x.fullname||'—')}</td>
+      <td>${esc(x.reason || (badTab === 'manual' ? 'removed by hand' : '—'))}</td>
+      <td>${x.when ? new Date(x.when).toLocaleString('en-IN') : '—'}</td>
+      <td>${x.step ?? '—'}</td>
+      <td>${esc(x.pool_status || 'not in pool')}</td>
+    </tr>`).join('') : '<tr><td colspan="7"><div class="empty-box">Nothing here.</div></td></tr>';
+  updatePushBtn();
+}
+function toggleBad(cb){ if(cb.checked) badSel.add(cb.dataset.email); else badSel.delete(cb.dataset.email); updatePushBtn(); }
+function toggleBadAll(on){
+  document.querySelectorAll('.bad-chk').forEach(cb => { cb.checked = on; if(on) badSel.add(cb.dataset.email); else badSel.delete(cb.dataset.email); });
+  updatePushBtn();
+}
+function updatePushBtn(){
+  const b = document.getElementById('bad-push-btn'); if(!b) return;
+  b.textContent = 'Push selected ('+badSel.size+')'; b.disabled = badSel.size === 0;
+  const boxes = [...document.querySelectorAll('.bad-chk')], all = document.getElementById('bad-all');
+  if(all) all.checked = boxes.length > 0 && boxes.every(cb => cb.checked);
+}
+async function pushSelected(){
+  const emails = [...badSel]; if(!emails.length) return;
+  const preview = emails.slice(0,8).join('\n') + (emails.length > 8 ? '\n… and '+(emails.length-8)+' more' : '');
+  if(!confirm('Push '+emails.length+' address(es)? They go back into the drip and their next email is sent now (the engine must be running).\n\n'+preview)) return;
+  const btn = document.getElementById('bad-push-btn'), box = document.getElementById('bad-result');
+  btn.disabled = true; box.style.display = 'block'; box.innerHTML = 'Pushing...';
+  try{
+    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'push', emails})});
+    const d = await r.json();
+    if(d.error) throw new Error(d.error);
+    if(d.skipped){ box.innerHTML = '<b>Not sent:</b> '+esc(d.reason)+'. Press ▶ Start above, then push again.'; }
+    else {
+      const rej = (d.push&&d.push.rejected)||[];
+      box.innerHTML = '<b>✓ Done.</b> Re-activated '+((d.push&&d.push.activated)||0)+', sent '+d.sent+', failed '+d.failed+(d.push&&d.push.waiting?', '+d.push.waiting+' not due until a later day (they will go out automatically)':'')+'.'
+        + (rej.length ? '<div style="margin-top:6px;color:#b45309"><b>Skipped:</b> '+rej.map(x=>esc(x.email)+' ('+esc(x.reason)+')').join(', ')+'</div>' : '');
+      badSel = new Set();
+    }
+    loadBad(); loadPool(); loadStatus(); loadAnalytics();
+  }catch(e){ box.innerHTML = '<span style="color:#b91c1c">Push failed: '+esc(e.message)+'</span>'; }
+  updatePushBtn();
+}
+loadBad();
 </script>
 </body>
 </html>

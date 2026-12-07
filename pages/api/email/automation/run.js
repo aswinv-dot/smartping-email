@@ -210,7 +210,7 @@ async function syncPoolFromMetabase(dryRun = false) {
       email: c.email, fullname: c.fullname, mobile: c.mobile, lead_id: c.lead_id,
       initial_status: c.status, initial_stage: c.stage,
       current_status: c.status, current_stage: c.stage, current_updated_at: nowIso,
-      ...(v.ok ? {} : { status: 'removed' }),
+      ...(v.ok ? {} : { status: 'removed', removed_reason: `blocked: ${v.reason}`, removed_at: nowIso }),
     }));
     const rejected = checked.filter(x => !x.v.ok);
     blockedCount = rejected.length;
@@ -218,7 +218,12 @@ async function syncPoolFromMetabase(dryRun = false) {
     wouldAdd = toInsert.length - rejected.length;
     sample = checked.filter(x => x.v.ok).slice(0, 10).map(({ c }) => ({ fullname: c.fullname, email: c.email }));
     if (toInsert.length && !dryRun) {
-      const { error } = await sb.from('email_automation_pool').upsert(toInsert, { onConflict: 'email', ignoreDuplicates: true });
+      let { error } = await sb.from('email_automation_pool').upsert(toInsert, { onConflict: 'email', ignoreDuplicates: true });
+      if (error && /removed_reason|removed_at|validator_override/.test(error.message || '')) {
+        // The reason columns have not been added yet: save without them.
+        const plain = toInsert.map(({ removed_reason, removed_at, ...rest }) => rest);
+        ({ error } = await sb.from('email_automation_pool').upsert(plain, { onConflict: 'email', ignoreDuplicates: true }));
+      }
       if (error) throw error;
       added = toInsert.length - rejected.length;
       for (const { c, v } of rejected) console.log(`[automation] blocked ${c.email}: ${v.reason}`);
@@ -258,7 +263,7 @@ function computeDue(pool, sequence, unsubSet, now) {
   const toRemove = []; // unsubscribed mid-sequence — distinct from finishing the sequence
   for (const contact of pool) {
     if (unsubSet.has(contact.email.toLowerCase())) { toRemove.push(contact.id); continue; }
-    if (!validateEmailStatic(contact.email).ok) { toRemove.push(contact.id); continue; } // bad address — never email
+    if (!contact.validator_override && !validateEmailStatic(contact.email).ok) { toRemove.push(contact.id); continue; } // bad address — never email (unless pushed by hand)
 
     const nextStepNum = contact.current_step + 1;
     const step = sequence.find(s => s.step_number === nextStepNum);
@@ -272,6 +277,39 @@ function computeDue(pool, sequence, unsubSet, now) {
     if (daysSince >= delayDays) due.push({ contact, step });
   }
   return { due, toComplete, toRemove };
+}
+
+// Manual push (the "Bad emails" panel). Puts the chosen addresses back to
+// active and marks them as manually approved, so the format rules do not
+// remove them again. Never touches unsubscribed or bounced addresses.
+async function reactivateForPush(emails) {
+  const { data: rows, error } = await sb.from('email_automation_pool').select('id,email,status').in('email', emails);
+  if (error) throw error;
+  const { data: unsubs } = await sb.from('email_unsubscribes').select('email').in('email', emails);
+  const unsub = new Set((unsubs || []).map(u => String(u.email || '').toLowerCase()));
+  const { data: bounced } = await sb.from('email_sends').select('email')
+    .eq('source', 'automation').eq('status', 'failed').not('error', 'is', null).in('email', emails);
+  const bounce = new Set((bounced || []).map(b => String(b.email || '').toLowerCase()));
+
+  const byEmail = new Map((rows || []).map(r => [String(r.email).toLowerCase(), r]));
+  const ids = [], activated = [], rejected = [];
+  for (const email of emails) {
+    const r = byEmail.get(email);
+    if (!r) rejected.push({ email, reason: 'not in the pool' });
+    else if (unsub.has(email)) rejected.push({ email, reason: 'unsubscribed' });
+    else if (bounce.has(email)) rejected.push({ email, reason: 'bounced earlier — a dead address' });
+    else if (r.status !== 'removed') rejected.push({ email, reason: `already ${r.status}` });
+    else { ids.push(r.id); activated.push(email); }
+  }
+  if (ids.length) {
+    const { error: upErr } = await sb.from('email_automation_pool')
+      .update({ status: 'active', validator_override: true, removed_reason: null, updated_at: new Date().toISOString() }).in('id', ids);
+    if (upErr) {
+      if (/validator_override|removed_reason/.test(upErr.message || '')) throw new Error('Run the SQL step first (adds the removed_reason / validator_override columns), then push again.');
+      throw upErr;
+    }
+  }
+  return { activated, rejected };
 }
 
 // Two separate daily moments, driven by `phase` in the POST body (see
@@ -291,6 +329,14 @@ export default async function handler(req, res) {
   try {
     const phase = req.body?.phase || 'both';
     let sync = null;
+
+    // phase 'push' — send to the addresses ticked in the "Bad emails" panel, and
+    // only them. Needs the engine running, like any send.
+    let pushEmails = null;
+    if (phase === 'push') {
+      pushEmails = [...new Set((req.body?.emails || []).map(e => String(e || '').toLowerCase().trim()).filter(Boolean))].slice(0, 100);
+      if (!pushEmails.length) return res.status(400).json({ error: 'No addresses selected' });
+    }
 
     // phase 'check' — read-only. Powers the "Check & Run Today" button: says who
     // is not in the pool yet and who is due, sends and changes nothing. Works
@@ -349,7 +395,13 @@ export default async function handler(req, res) {
     if (seqErr) throw seqErr;
     if (!sequence?.length) return res.status(200).json({ success: true, skipped: true, reason: 'no sequence configured', phase, sync });
 
-    const { data: pool, error: poolErr } = await fetchAllRows(() => sb.from('email_automation_pool').select('*').eq('status', 'active'));
+    let pushInfo = null;
+    if (phase === 'push') pushInfo = await reactivateForPush(pushEmails);
+    const { data: pool, error: poolErr } = pushInfo
+      ? (pushInfo.activated.length
+          ? await fetchAllRows(() => sb.from('email_automation_pool').select('*').eq('status', 'active').in('email', pushInfo.activated))
+          : { data: [], error: null })
+      : await fetchAllRows(() => sb.from('email_automation_pool').select('*').eq('status', 'active'));
     if (poolErr) throw poolErr;
 
     const { data: unsubs } = await sb.from('email_unsubscribes').select('email');
@@ -419,11 +471,12 @@ export default async function handler(req, res) {
       ));
     }
 
-    await sb.from('email_automation_state').update({ last_run_at: new Date().toISOString() }).eq('id', 'default');
+    if (phase !== 'push') await sb.from('email_automation_state').update({ last_run_at: new Date().toISOString() }).eq('id', 'default');
 
     return res.status(200).json({
       success: true, phase, sync, due: due.length, sent, failed, completed: toComplete.length, removed: toRemove.length,
       capped: remaining <= 0 && due.length > sent,
+      ...(pushInfo ? { push: { requested: pushEmails.length, activated: pushInfo.activated.length, rejected: pushInfo.rejected, waiting: Math.max(0, pushInfo.activated.length - due.length) } } : {}),
     });
   } catch (e) {
     return res.status(500).json({ error: e.message });
