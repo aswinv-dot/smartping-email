@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { sendInfobipEmail } from '../../../../lib/infobip';
+import { promises as dns } from 'dns';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -13,6 +14,79 @@ const METABASE_EMAIL_URL = 'https://metabase.terratern.com/api/public/card/d1479
 
 const FOOTER_ADDRESS = 'TerraTern · Ground Floor, HustleHub 1703, 17th Cross Road, HSR Layout Sector 4, Bangalore, Karnataka 560102';
 const MAPS_URL = 'https://maps.app.goo.gl/2t5EJgFcnitifG1c8';
+
+// ---------------------------------------------------------------------------
+// Email validator (layer 1: free checks, no outside service).
+// Used when a lead is added to the pool, and again (format rules only, no
+// network) when deciding who is due. A bad address is never emailed.
+//  1. Format      - must look like a real address.
+//  2. Blocklist   - test / internal / throwaway domains (subdomains too).
+//  3. Gmail rules - Gmail usernames are letters, digits and dots only, and
+//                   far longer than 3 characters (so "ss@gmail.com" can't exist).
+//  4. Domain DNS  - the domain must be able to receive mail (MX, else A).
+//                   A DNS timeout or error never blocks anyone.
+// Add more blocked domains to the list below.
+// ---------------------------------------------------------------------------
+const BLOCKED_DOMAINS = [
+  'example.com', 'example.org', 'example.net', 'terratern.com',
+  'mailinator.com', 'guerrillamail.com', '10minutemail.com', 'tempmail.com',
+  'yopmail.com', 'sharklasers.com', 'trashmail.com',
+];
+const EMAIL_RE = /^[a-z0-9._%+'-]+@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+const bad = (reason) => ({ ok: false, reason });
+
+function validateEmailStatic(raw) {
+  const email = String(raw || '').trim().toLowerCase();
+  if (!email) return bad('empty address');
+  if (email.length > 254 || !EMAIL_RE.test(email)) return bad('bad format');
+  const at = email.lastIndexOf('@');
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  if (local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.includes('..')) return bad('bad format');
+  if (!/^[a-z]{2,}$/.test(domain.split('.').pop())) return bad('bad domain ending');
+  if (BLOCKED_DOMAINS.some(d => domain === d || domain.endsWith('.' + d))) return bad(`blocked domain (${domain})`);
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    const base = local.split('+')[0];
+    if (!/^[a-z0-9.]+$/.test(base)) return bad('invalid Gmail username');
+    const n = base.replace(/\./g, '').length;
+    if (n < 4 || n > 30) return bad('invalid Gmail username length');
+  }
+  return { ok: true };
+}
+
+function withTimeout(promise, ms) {
+  let t;
+  const timer = new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error('dns timeout'), { code: 'ETIMEOUT' })), ms); });
+  return Promise.race([promise, timer]).finally(() => clearTimeout(t));
+}
+const NO_SUCH_DOMAIN = (e) => e && (e.code === 'ENOTFOUND' || e.code === 'ENODATA');
+
+// true = the domain can receive mail (or we could not tell); false = it cannot.
+async function domainCanReceiveMail(domain, cache) {
+  if (cache.has(domain)) return cache.get(domain);
+  let ok = true;
+  try {
+    const mx = await withTimeout(dns.resolveMx(domain), 4000);
+    if (!mx || !mx.length) throw Object.assign(new Error('no mx'), { code: 'ENODATA' });
+  } catch (e) {
+    if (NO_SUCH_DOMAIN(e)) {
+      try {
+        const a = await withTimeout(dns.resolve4(domain), 4000);
+        ok = !!(a && a.length);
+      } catch (e2) { ok = !NO_SUCH_DOMAIN(e2); }
+    } // timeouts and other DNS errors: do not block
+  }
+  cache.set(domain, ok);
+  return ok;
+}
+
+async function validateEmail(raw, cache) {
+  const st = validateEmailStatic(raw);
+  if (!st.ok) return st;
+  const domain = String(raw).trim().toLowerCase().split('@').pop();
+  if (!(await domainCanReceiveMail(domain, cache))) return bad(`domain cannot receive mail (${domain})`);
+  return { ok: true };
+}
 
 // Plain-text twin of the HTML body, so the email goes out as multipart.
 function htmlToText(html) {
@@ -121,28 +195,38 @@ async function syncPoolFromMetabase(dryRun = false) {
   const nowIso = new Date().toISOString();
 
   let added = 0;
-  let wouldAdd = 0, sample = [];
+  let wouldAdd = 0, sample = [], blockedCount = 0, blockedSample = [];
   if (entrants.length) {
     const { data: existing } = await fetchAllRows(() => sb.from('email_automation_pool').select('id,email'));
     const existingSet = new Set((existing || []).map(e => e.email.toLowerCase()));
-    const toInsert = entrants
-      .filter(c => !existingSet.has(c.email))
-      .map(c => ({
-        email: c.email, fullname: c.fullname, mobile: c.mobile, lead_id: c.lead_id,
-        initial_status: c.status, initial_stage: c.stage,
-        current_status: c.status, current_stage: c.stage, current_updated_at: nowIso,
-      }));
-    wouldAdd = toInsert.length;
-    sample = toInsert.slice(0, 10).map(c => ({ fullname: c.fullname, email: c.email }));
+    // Validate every new lead. A bad address is still saved, but already
+    // marked 'removed', so it is never emailed and never re-enters later.
+    const dnsCache = new Map();
+    const checked = [];
+    for (const c of entrants.filter(c => !existingSet.has(c.email))) {
+      checked.push({ c, v: await validateEmail(c.email, dnsCache) });
+    }
+    const toInsert = checked.map(({ c, v }) => ({
+      email: c.email, fullname: c.fullname, mobile: c.mobile, lead_id: c.lead_id,
+      initial_status: c.status, initial_stage: c.stage,
+      current_status: c.status, current_stage: c.stage, current_updated_at: nowIso,
+      ...(v.ok ? {} : { status: 'removed' }),
+    }));
+    const rejected = checked.filter(x => !x.v.ok);
+    blockedCount = rejected.length;
+    blockedSample = rejected.slice(0, 10).map(({ c, v }) => ({ email: c.email, reason: v.reason }));
+    wouldAdd = toInsert.length - rejected.length;
+    sample = checked.filter(x => x.v.ok).slice(0, 10).map(({ c }) => ({ fullname: c.fullname, email: c.email }));
     if (toInsert.length && !dryRun) {
       const { error } = await sb.from('email_automation_pool').upsert(toInsert, { onConflict: 'email', ignoreDuplicates: true });
       if (error) throw error;
-      added = toInsert.length;
+      added = toInsert.length - rejected.length;
+      for (const { c, v } of rejected) console.log(`[automation] blocked ${c.email}: ${v.reason}`);
     }
   }
 
   // Check-only mode (the "Check & Run Today" button): report, change nothing.
-  if (dryRun) return { matched: entrants.length, added: 0, would_add: wouldAdd, sample };
+  if (dryRun) return { matched: entrants.length, added: 0, would_add: wouldAdd, would_block: blockedCount, blocked_sample: blockedSample, sample };
 
   // Refresh current status/stage for leads already in the pool.
   let refreshed = 0;
@@ -163,7 +247,7 @@ async function syncPoolFromMetabase(dryRun = false) {
     refreshed = changes.length;
   }
 
-  return { matched: entrants.length, added, refreshed };
+  return { matched: entrants.length, added, blocked: blockedCount, refreshed };
 }
 
 // Works out who is due their next step. Pure (no database writes), so the
@@ -174,6 +258,7 @@ function computeDue(pool, sequence, unsubSet, now) {
   const toRemove = []; // unsubscribed mid-sequence — distinct from finishing the sequence
   for (const contact of pool) {
     if (unsubSet.has(contact.email.toLowerCase())) { toRemove.push(contact.id); continue; }
+    if (!validateEmailStatic(contact.email).ok) { toRemove.push(contact.id); continue; } // bad address — never email
 
     const nextStepNum = contact.current_step + 1;
     const step = sequence.find(s => s.step_number === nextStepNum);
@@ -232,6 +317,8 @@ export default async function handler(req, res) {
         matched_today: syncCheck.matched,
         new_leads: syncCheck.would_add || 0,
         new_leads_sample: syncCheck.sample || [],
+        blocked_new: syncCheck.would_block || 0,
+        blocked_sample: syncCheck.blocked_sample || [],
         due_existing: due.length,
         has_step1: (sequence || []).some(s => s.step_number === 1),
         sent_today: sentToday || 0,
