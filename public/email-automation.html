@@ -112,6 +112,25 @@ textarea.form-input{resize:vertical;min-height:70px;font-family:monospace;font-s
     <div class="form-hint" style="margin-top:10px">Two automatic checks a day, at 5:30 PM and 9:30 PM IST (after the 4 PM and 8 PM webinars): each one pulls today's webinar attendees from Metabase, adds new leads to the pool and sends — new leads get Step 1 the same day, and every pool contact due their next step gets it (up to 300 sends per check as a safety cap). "Check &amp; Run Today" shows what is still pending and lets you run it. "Run Now" does a sync and send immediately, for testing. Sending is skipped entirely while the engine is stopped/paused.</div>
   </div>
 
+  <!-- EMAILS TRIGGERED (one day) -->
+  <div class="card" id="daily-card">
+    <div class="sec-label">Emails triggered — one day, by step</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+      <input type="date" id="daily-date" class="form-input" style="width:170px;padding:6px 10px" onchange="loadDaily()"/>
+      <button class="btn-ghost" onclick="dailyShift(-1)">◀ Previous day</button>
+      <button class="btn-ghost" onclick="dailyShift(1)">Next day ▶</button>
+      <button class="btn-ghost" onclick="loadDaily()">⟳ Refresh</button>
+      <span class="status-msg" id="daily-msg"></span>
+    </div>
+    <div class="table-wrap" style="max-height:none">
+      <table>
+        <thead><tr><th>Step</th><th>Added on</th><th>Total</th><th>Sent</th><th>Delivered</th><th>Failed / bounced</th><th>Removed</th></tr></thead>
+        <tbody id="daily-tbody"></tbody>
+      </table>
+    </div>
+    <div class="form-hint" id="daily-hint" style="margin-top:10px">Days are IST. "Added on" is the day those people joined the drip. Total = emails triggered; Sent = left for Infobip; Delivered fills in over a few minutes; Failed / bounced = failed to send or bounced / rejected; Removed = people in that group now in the removed list.</div>
+  </div>
+
   <!-- PER-STEP ANALYTICS -->
   <div class="card">
     <div class="sec-label">Per-Step Analytics — delivery, open &amp; click rates by sequence step</div>
@@ -566,6 +585,32 @@ async function pushSelected(){
   updatePushBtn();
 }
 loadBad();
+
+// ---- Emails triggered (one day) ----
+function dailyYesterday(){ return new Date(Date.now() + 330*60000 - 86400000).toISOString().slice(0,10); }
+function dailyShift(n){
+  const el = document.getElementById('daily-date');
+  const d = new Date((el.value || dailyYesterday()) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
+  el.value = d.toISOString().slice(0,10); loadDaily();
+}
+function dailyLabel(ymd){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(ymd||'')) return ymd || '—';
+  return new Date(ymd + 'T00:00:00+05:30').toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'});
+}
+async function loadDaily(){
+  const el = document.getElementById('daily-date'); if(!el.value) el.value = dailyYesterday();
+  const tb = document.getElementById('daily-tbody'); tb.innerHTML = '<tr><td colspan="7"><div class="empty-box">Loading...</div></td></tr>';
+  try{
+    const r = await fetch('/api/email/automation/daily?date=' + encodeURIComponent(el.value)); const d = await r.json();
+    if(d.error) throw new Error(d.error);
+    const rows = d.rows || [];
+    tb.innerHTML = rows.length
+      ? rows.map(x => '<tr><td>Step '+x.step+'</td><td>'+esc(dailyLabel(x.added_on))+'</td><td>'+x.total+'</td><td>'+x.sent+'</td><td>'+x.delivered+'</td><td>'+x.failed+'</td><td>'+x.removed+'</td></tr>').join('')
+        + '<tr style="font-weight:700"><td>All steps</td><td>—</td><td>'+d.totals.total+'</td><td>'+d.totals.sent+'</td><td>'+d.totals.delivered+'</td><td>'+d.totals.failed+'</td><td>'+d.totals.removed+'</td></tr>'
+      : '<tr><td colspan="7"><div class="empty-box">No automation emails on '+esc(dailyLabel(d.date))+'.</div></td></tr>';
+  }catch(e){ tb.innerHTML = '<tr><td colspan="7"><div class="empty-box" style="color:#b91c1c">Could not load: '+esc(e.message)+'</div></td></tr>'; }
+}
+loadDaily();
 </script>
 </body>
 </html>
