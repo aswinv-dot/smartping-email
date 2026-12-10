@@ -210,7 +210,8 @@ async function syncPoolFromMetabase(dryRun = false) {
       email: c.email, fullname: c.fullname, mobile: c.mobile, lead_id: c.lead_id,
       initial_status: c.status, initial_stage: c.stage,
       current_status: c.status, current_stage: c.stage, current_updated_at: nowIso,
-      ...(v.ok ? {} : { status: 'removed', removed_reason: `blocked: ${v.reason}`, removed_at: nowIso }),
+      status: v.ok ? 'active' : 'removed',
+      ...(v.ok ? {} : { removed_reason: `blocked: ${v.reason}`, removed_at: nowIso }),
     }));
     const rejected = checked.filter(x => !x.v.ok);
     blockedCount = rejected.length;
