@@ -258,6 +258,46 @@ async function syncPoolFromMetabase(dryRun = false) {
 
 // Works out who is due their next step. Pure (no database writes), so the
 // real run and the check-only mode always agree.
+// Auto-remove dead addresses. Any ACTIVE pool member whose most recent send
+// failed with an error from Infobip (rejected by operator / not delivered) is
+// moved to 'removed' so the engine never emails them again. Sends that failed
+// with no error text (send-time glitches) are left alone and retried.
+async function autoRemoveBounced(dryRun = false) {
+  const { data: failed, error: fErr } = await fetchAllRows(() => sb.from('email_sends').select('id,email')
+    .eq('source', 'automation').eq('status', 'failed').not('error', 'is', null));
+  if (fErr) throw fErr;
+  const failedSet = new Set((failed || []).map(r => String(r.email || '').toLowerCase()).filter(Boolean));
+  if (!failedSet.size) return { removed: 0, emails: [], sample: [] };
+  const { data: active, error: aErr } = await fetchAllRows(() => sb.from('email_automation_pool').select('id,email').eq('status', 'active'));
+  if (aErr) throw aErr;
+  const cands = (active || []).filter(p => failedSet.has(String(p.email).toLowerCase()));
+  const toRemove = [];
+  for (let i = 0; i < cands.length; i += 40) {
+    const chunk = cands.slice(i, i + 40);
+    const { data: sends } = await sb.from('email_sends').select('email,status,error,sent_at')
+      .eq('source', 'automation').in('email', chunk.map(c => c.email)).order('sent_at', { ascending: false }).limit(2000);
+    const latest = new Map();
+    for (const r of sends || []) { const k = String(r.email).toLowerCase(); if (!latest.has(k)) latest.set(k, r); }
+    for (const c of chunk) {
+      const l = latest.get(String(c.email).toLowerCase());
+      if (l && l.status === 'failed' && l.error) toRemove.push({ id: c.id, email: c.email, reason: String(l.error).slice(0, 120) });
+    }
+  }
+  if (!dryRun) {
+    const nowIso = new Date().toISOString();
+    for (const t of toRemove) {
+      let { error } = await sb.from('email_automation_pool')
+        .update({ status: 'removed', removed_reason: `bounced: ${t.reason}`, removed_at: nowIso, updated_at: nowIso }).eq('id', t.id);
+      if (error && /removed_reason|removed_at/.test(error.message || '')) {
+        ({ error } = await sb.from('email_automation_pool').update({ status: 'removed', updated_at: nowIso }).eq('id', t.id));
+      }
+      if (error) throw error;
+      console.log(`[automation] auto-removed bounced ${t.email}: ${t.reason}`);
+    }
+  }
+  return { removed: toRemove.length, emails: toRemove.map(t => t.email), sample: toRemove.slice(0, 10).map(t => ({ email: t.email, reason: t.reason })) };
+}
+
 function computeDue(pool, sequence, unsubSet, now) {
   const due = [];
   const toComplete = [];
@@ -350,7 +390,10 @@ export default async function handler(req, res) {
       if (poolErr) throw poolErr;
       const { data: unsubs } = await sb.from('email_unsubscribes').select('email');
       const unsubSet = new Set((unsubs || []).map(u => u.email.toLowerCase()));
-      const { due } = computeDue(pool, sequence || [], unsubSet, Date.now());
+      const bounceCheck = await autoRemoveBounced(true);
+      const bouncedSet = new Set((bounceCheck.emails || []).map(e => e.toLowerCase()));
+      const { due: dueAll } = computeDue(pool, sequence || [], unsubSet, Date.now());
+      const due = dueAll.filter(d => !bouncedSet.has(String(d.contact.email).toLowerCase()));
 
       const istToday = new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
       const startIso = new Date(`${istToday}T00:00:00+05:30`).toISOString();
@@ -367,6 +410,8 @@ export default async function handler(req, res) {
         blocked_new: syncCheck.would_block || 0,
         blocked_sample: syncCheck.blocked_sample || [],
         due_existing: due.length,
+        bounced_to_remove: bounceCheck.removed,
+        bounced_sample: bounceCheck.sample,
         has_step1: (sequence || []).some(s => s.step_number === 1),
         sent_today: sentToday || 0,
         failed_today: failedToday || 0,
@@ -398,6 +443,8 @@ export default async function handler(req, res) {
 
     let pushInfo = null;
     if (phase === 'push') pushInfo = await reactivateForPush(pushEmails);
+    let autoRemoved = { removed: 0, emails: [], sample: [] };
+    if (phase !== 'push') autoRemoved = await autoRemoveBounced(false);
     const { data: pool, error: poolErr } = pushInfo
       ? (pushInfo.activated.length
           ? await fetchAllRows(() => sb.from('email_automation_pool').select('*').eq('status', 'active').in('email', pushInfo.activated))
@@ -476,6 +523,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true, phase, sync, due: due.length, sent, failed, completed: toComplete.length, removed: toRemove.length,
+      auto_removed: autoRemoved.removed, auto_removed_sample: autoRemoved.sample,
       capped: remaining <= 0 && due.length > sent,
       ...(pushInfo ? { push: { requested: pushEmails.length, activated: pushInfo.activated.length, rejected: pushInfo.rejected, waiting: Math.max(0, pushInfo.activated.length - due.length) } } : {}),
     });
