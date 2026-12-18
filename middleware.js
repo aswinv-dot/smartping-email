@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
+import { verifySession } from './lib/crmSession.js';
 
 // Gates the internal CRM dashboard pages behind a proper login page (/),
 // since this project is being moved onto the public pages.terratern.com
 // domain. Signing in at / sets a crm_auth cookie (see pages/api/login.js);
-// this middleware just checks that cookie is present and correct.
+// this middleware checks that cookie.
+//
+// Two cookie formats are accepted:
+//   - New: a signed token "v1.<payload>.<signature>" (needs SESSION_SECRET).
+//   - Old: base64 of "CRM_USERNAME:CRM_PASSWORD" — still accepted so people
+//     who are already signed in are not logged out by this change.
 //
 // Left OPEN (no login required):
 //   - /                 — the login page itself.
@@ -17,10 +23,9 @@ import { NextResponse } from 'next/server';
 //     these are meant to be open to anyone with the link.
 //   - Next.js internals and static files.
 //
-// Set CRM_USERNAME and CRM_PASSWORD as Environment Variables on the Vercel
-// project (Settings -> Environment Variables) for the gate to take effect.
-// If either is unset, the gate is skipped (fails open) so a missing env
-// var can't lock everyone out of the dashboard by accident.
+// If neither CRM_USERNAME/CRM_PASSWORD nor SESSION_SECRET is set, the gate is
+// skipped (fails open) so a missing env var can't lock everyone out of the
+// dashboard by accident.
 
 const PUBLIC_PATHS = new Set([
   '/',
@@ -31,7 +36,7 @@ const PUBLIC_PATHS = new Set([
   '/favicon.ico',
 ]);
 
-export function middleware(req) {
+export async function middleware(req) {
   const { pathname } = req.nextUrl;
 
   if (
@@ -44,13 +49,17 @@ export function middleware(req) {
 
   const user = process.env.CRM_USERNAME;
   const pass = process.env.CRM_PASSWORD;
-  if (!user || !pass) return NextResponse.next();
+  const secret = process.env.SESSION_SECRET;
+  if ((!user || !pass) && !secret) return NextResponse.next();
 
-  const expectedToken = btoa(`${user}:${pass}`);
   const cookie = req.cookies.get('crm_auth');
-
-  if (cookie && cookie.value === expectedToken) {
-    return NextResponse.next();
+  const value = cookie && cookie.value;
+  if (value) {
+    if (value.startsWith('v1.')) {
+      if (secret && (await verifySession(value, secret))) return NextResponse.next();
+    } else if (user && pass && value === btoa(`${user}:${pass}`)) {
+      return NextResponse.next();
+    }
   }
 
   const loginUrl = new URL('/', req.url);

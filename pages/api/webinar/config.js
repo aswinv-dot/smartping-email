@@ -1,3 +1,9 @@
+import { verifySession } from '../../../lib/crmSession.js';
+
+if (!globalThis.crypto) {
+  globalThis.crypto = require('crypto').webcrypto;
+}
+
 // Authenticated write path for the Alumni Webinar CMS.
 //
 // Reads of webinar_config stay exactly as they are (the CMS and the public
@@ -22,21 +28,25 @@ const SUPABASE_URL = 'https://otzmitwvvetdzheogtkr.supabase.co';
 // public/*.html file. Get it from Supabase -> Settings -> API -> service_role.
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-function isAuthed(req) {
+async function isAuthed(req) {
   const user = process.env.CRM_USERNAME;
   const pass = process.env.CRM_PASSWORD;
-  if (!user || !pass) return true; // same fail-open rule as middleware.js
-  const expected = Buffer.from(`${user}:${pass}`).toString('base64');
+  const secret = process.env.SESSION_SECRET;
+  if ((!user || !pass) && !secret) return true; // same fail-open rule as middleware.js
   const cookieHeader = req.headers.cookie || '';
   const match = cookieHeader.split(';').map((c) => c.trim()).find((c) => c.startsWith('crm_auth='));
-  return match && match.slice('crm_auth='.length) === expected;
+  if (!match) return false;
+  const value = match.slice('crm_auth='.length);
+  if (value.startsWith('v1.')) return !!(secret && (await verifySession(value, secret)));
+  if (!user || !pass) return false;
+  return value === Buffer.from(`${user}:${pass}`).toString('base64');
 }
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
-  if (!isAuthed(req)) {
+  if (!(await isAuthed(req))) {
     return res.status(401).json({ ok: false, error: 'Not signed in' });
   }
   if (!SERVICE_KEY) {
