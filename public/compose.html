@@ -228,7 +228,7 @@ async function loadStepInfo() {
     const sel = document.getElementById('use-step');
     const keep = sel.value;
     sel.innerHTML = '<option value="">Drip step: not used</option>' + stepInfo.map(s =>
-      `<option value="${s.step_number}">Step ${s.step_number} (live ${esc(s.version_label || '')} → new ${esc(s.next_label)})</option>`).join('');
+      `<option value="${s.step_number}">Step ${s.step_number} (live ${esc(s.version_label || '')})</option>`).join('');
     sel.value = keep;
     syncStepSelect();
   } catch(e) {}
