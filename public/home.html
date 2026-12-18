@@ -89,7 +89,7 @@ async function loadStats(){
   const todayStartUTC=new Date(todayIST+'T00:00:00+05:30').toISOString();
 
   const [contacts, poolTotal, poolActive, poolDone, sentTotal, sentToday, opened, clicked, failed, unsub] = await Promise.all([
-    countOf('email_contacts?select=id'),
+    countOf('email_contacts?select=created_at'),
     countOf('email_automation_pool?select=id'),
     countOf('email_automation_pool?select=id&status=eq.active'),
     countOf('email_automation_pool?select=id&status=eq.completed'),
