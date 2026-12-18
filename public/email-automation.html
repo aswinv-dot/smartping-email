@@ -316,7 +316,7 @@ async function loadStatus(){
       sequenceSteps = d.sequence.map(s=>({draft_id:s.draft_id, delay_days:s.delay_days}));
     }
   }catch(e){}
-  if(!drafts.length) await loadDrafts(); // ensure drafts are in hand before rendering, so saved draft_ids resolve to their <option>
+  await loadDrafts(); // always refresh, so new template versions appear in the step dropdowns; ensure drafts are in hand before rendering, so saved draft_ids resolve to their <option>
   if(!sequenceSteps.length) await loadSequence();
   renderSequence();
 }
@@ -389,7 +389,7 @@ async function loadAnalytics(){
     const rows = d.steps||[];
     document.getElementById('analytics-tbody').innerHTML = rows.length ? rows.map(s=>`
       <tr>
-        <td>${s.step_number}</td>
+        <td>${s.step_number}${s.version_label ? ' <span style="color:var(--muted);font-size:11px">v'+esc(s.version_label)+'</span>' : ''}</td>
         <td>${esc(s.subject)}</td>
         <td>${s.sent}</td>
         <td>${s.failed}</td>
@@ -401,7 +401,7 @@ async function loadAnalytics(){
         <td>${s.click_rate}%</td>
         <td>${s.applied == null ? "n/a" : s.applied + (s.applied_new ? " (" + s.applied_new + " new)" : "")}</td>
         <td>${s.applied_rate == null ? "n/a" : s.applied_rate + "%"}</td>
-      </tr>`).join('') : '<tr><td colspan="10"><div class="empty-box">No automation sends yet.</div></td></tr>';
+      </tr>`).join('') : '<tr><td colspan="12"><div class="empty-box">No automation sends yet.</div></td></tr>';
     const t = d.totals||{};
     document.getElementById('analytics-hint').textContent = rows.length
       ? `Overall: ${t.sent||0} sent · ${t.delivered_rate||0}% delivered · ${t.open_rate||0}% opened · ${t.click_rate||0}% clicked${t.applied != null ? " · " + t.applied + " applied (" + t.applied_new + " new)" : ""}. Rates are of sends, not of the pool.`

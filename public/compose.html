@@ -112,6 +112,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:1
   <div class="editor-panel">
     <div class="editor-toolbar">
       <button class="btn" onclick="saveDraft()">💾 Save</button>
+      <select class="form-select" id="use-step" style="width:200px;padding:6px 10px;font-size:11px" title="Make this email a new version of a drip step"><option value="">Drip step: not used</option></select>
+      <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px" title="Off = only leads who join after this save get it. On = also leads already in the drip who have not yet received this step."><input type="checkbox" id="apply-existing"> also leads not yet sent this step</label>
       <button class="btn-ghost" onclick="deleteDraft()" id="delete-btn" style="display:none;color:var(--red);border-color:#fca5a5">🗑 Delete</button>
       <div class="rich-sep" style="height:24px;background:var(--border);margin:0 6px"></div>
       <select class="form-select" id="send-stage" style="width:180px;padding:6px 10px;font-size:11px">
@@ -214,6 +216,29 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:1
 const API = '/api/email/drafts';
 let currentId = null;
 let htmlMode = false;
+let stepInfo = [];        // drip steps: live template + version labels
+let versionDraftIds = []; // templates that are already a drip version (never edited in place)
+
+async function loadStepInfo() {
+  try {
+    const r = await fetch('/api/email/automation/step-template');
+    const d = await r.json();
+    stepInfo = d.steps || [];
+    versionDraftIds = d.version_draft_ids || [];
+    const sel = document.getElementById('use-step');
+    const keep = sel.value;
+    sel.innerHTML = '<option value="">Drip step: not used</option>' + stepInfo.map(s =>
+      `<option value="${s.step_number}">Step ${s.step_number} (live ${esc(s.version_label || '')} → new ${esc(s.next_label)})</option>`).join('');
+    sel.value = keep;
+    syncStepSelect();
+  } catch(e) {}
+}
+function liveStepOf(id) { return stepInfo.find(s => id && String(s.draft_id) === String(id)); }
+function syncStepSelect() {
+  const live = liveStepOf(currentId);
+  if (live) document.getElementById('use-step').value = String(live.step_number);
+  else if (!currentId) document.getElementById('use-step').value = '';
+}
 
 async function loadDrafts() {
   const list = document.getElementById('drafts-list');
@@ -235,6 +260,8 @@ async function loadDrafts() {
 
 function newDraft() {
   currentId = null;
+  document.getElementById('use-step').value = '';
+  document.getElementById('apply-existing').checked = false;
   ['f-name','f-subject','f-preview-text'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('f-from-name').value = 'TerraTern';
   document.getElementById('f-domain').value = 'emailers.terratern.in';
@@ -258,6 +285,8 @@ async function loadDraft(id) {
   document.getElementById('f-domain').value = 'emailers.terratern.in';
   document.getElementById('editor-area').innerHTML = dr.body || '';
   document.getElementById('delete-btn').style.display = '';
+  document.getElementById('use-step').value = '';
+  syncStepSelect();
   updatePreview();
   loadDrafts();
 }
@@ -275,6 +304,45 @@ async function saveDraft() {
     domain: document.getElementById('f-domain').value,
     body: document.getElementById('editor-area').innerHTML,
   };
+  // Drip steps: a template that is live (or already was) in a drip step is never
+  // edited in place. Saving it makes a NEW version (2.1, 2.2 ...) and keeps the old one.
+  let target = document.getElementById('use-step').value;
+  const live = liveStepOf(currentId);
+  if (!target && live) target = String(live.step_number);
+  if (!target && currentId && versionDraftIds.includes(String(currentId))) {
+    alert('This is an old drip version that already went out. Changing it would rewrite the old report.\n\nPick a "Drip step" to save it as a new version, or press + New for a separate copy.');
+    btn.disabled = false; btn.textContent = '💾 Save'; return;
+  }
+  if (target) {
+    const info = stepInfo.find(s => String(s.step_number) === String(target));
+    const alsoExisting = document.getElementById('apply-existing').checked;
+    if (!info) { alert('Drip step list not loaded. Refresh the page and try again.'); btn.disabled = false; btn.textContent = '💾 Save'; return; }
+    const ok = confirm(`Save as version ${info.next_label} of drip step ${info.step_number}?\n\n` +
+      `• Version ${info.version_label || ''} stays as it is, with its sends and report.\n` +
+      `• Link tags in this email change to _${info.step_number}_${info.next_label.split('.')[1]}.\n` +
+      (alsoExisting ? '• It goes to NEW leads AND to leads already in the drip who have not yet received this step.' : '• It goes to leads who join the pool from now on. Leads already in the drip keep the old version.') +
+      '\n\nContinue?');
+    if (!ok) { btn.disabled = false; btn.textContent = '💾 Save'; return; }
+    try {
+      const { id: _ignore, ...draftFields } = body;
+      const r2 = await fetch('/api/email/automation/step-template', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ step_number: Number(target), draft: draftFields, apply_existing: alsoExisting }) });
+      const d2 = await r2.json();
+      if (d2.error) throw new Error(d2.error);
+      currentId = d2.draft.id;
+      document.getElementById('editor-area').innerHTML = d2.draft.body || '';
+      document.getElementById('delete-btn').style.display = '';
+      document.getElementById('apply-existing').checked = false;
+      updatePreview();
+      msg.textContent = `✓ Saved as version ${d2.version_label}` + (d2.tags_rewritten ? ` (${d2.tags_rewritten} link tags updated)` : ' (no drip link tags found in the email)');
+      msg.className = 'status-msg ok';
+      setTimeout(() => msg.textContent = '', 6000);
+      await loadStepInfo();
+      loadDrafts();
+    } catch(e) { msg.textContent = 'Error: '+e.message; msg.className = 'status-msg err'; }
+    btn.disabled = false; btn.textContent = '💾 Save';
+    return;
+  }
   try {
     const r = await fetch(API, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
     const d = await r.json();
@@ -526,7 +594,7 @@ function showMsg(txt, type) {
   setTimeout(() => el.textContent = '', 4000);
 }
 
-window.onload = () => { loadDrafts(); updatePreview(); };
+window.onload = () => { loadDrafts(); loadStepInfo(); updatePreview(); };
 </script>
 <script>
 window.toggleSMTPModal = function(){

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { sendInfobipEmail } from '../../../../lib/infobip';
 import { promises as dns } from 'dns';
+import { loadVersionCtx, resolveDraft } from '../../../../lib/stepVersions';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -465,6 +466,7 @@ export default async function handler(req, res) {
     // Oldest-waiting-first so nobody gets starved by contacts that just joined.
     due.sort((a, b) => new Date(a.contact.last_sent_at || a.contact.added_at) - new Date(b.contact.last_sent_at || b.contact.added_at));
 
+    const versionCtx = await loadVersionCtx(sb); // template versions; null = use each step's current template
     const baseUrl = process.env.PUBLIC_BASE_URL || 'https://terratern-email-infobip.vercel.app';
     const notifyUrl = `${baseUrl}/api/email/webhook-infobip`;
 
@@ -484,7 +486,7 @@ export default async function handler(req, res) {
 
     for (const { contact, step } of due) {
       if (remaining <= 0) break;
-      const draft = step.email_drafts;
+      const draft = resolveDraft(versionCtx, contact, step);
       if (!draft) { failed++; continue; }
 
       try {

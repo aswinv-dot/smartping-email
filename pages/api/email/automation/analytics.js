@@ -27,19 +27,25 @@ async function fetchApplied() {
     const rows = await r.json();
     if (!Array.isArray(rows)) return appliedCache.val;
     const byStep = new Map();
+    const byVer = new Map();
     let total = 0, totalNew = 0;
     for (const row of rows) {
       const app = Number(row.applied_overall) || 0;
       const nw = Number(row.new_leads_overall) || 0;
       total += app; totalNew += nw;
-      const m = String(row.latest_utm_campaign || '').match(/DripMarketing_?(\d+)/i);
+      const m = String(row.latest_utm_campaign || '').match(/DripMarketing_?(\d+)(?:_(\d+))?/i);
       if (!m) continue;
       const k = parseInt(m[1], 10);
+      const ver = m[2] ? parseInt(m[2], 10) : 0;
       const cur = byStep.get(k) || { applied: 0, applied_new: 0 };
       cur.applied += app; cur.applied_new += nw;
       byStep.set(k, cur);
+      const vk = `${k}.${ver}`;
+      const cv = byVer.get(vk) || { applied: 0, applied_new: 0 };
+      cv.applied += app; cv.applied_new += nw;
+      byVer.set(vk, cv);
     }
-    appliedCache = { at: Date.now(), val: { byStep, total, totalNew } };
+    appliedCache = { at: Date.now(), val: { byStep, byVer, total, totalNew } };
     return appliedCache.val;
   } catch (e) {
     return appliedCache.val;
@@ -51,7 +57,7 @@ export default async function handler(req, res) {
   try {
     const { data: sequence, error: seqErr } = await sb
       .from('email_automation_sequence')
-      .select('step_number, delay_days, email_drafts(subject)')
+      .select('step_number, draft_id, delay_days, email_drafts(subject)')
       .order('step_number', { ascending: true });
     if (seqErr) throw seqErr;
 
@@ -62,7 +68,7 @@ export default async function handler(req, res) {
     for (;;) {
       const { data, error } = await sb
         .from('email_sends')
-        .select('automation_step, status, delivered_at, opened_at, clicked_at')
+        .select('automation_step, draft_id, status, delivered_at, opened_at, clicked_at')
         .eq('source', 'automation')
         .order('id', { ascending: true })
         .range(from, from + PAGE - 1);
@@ -72,19 +78,46 @@ export default async function handler(req, res) {
       from += PAGE;
     }
 
+    // Template versions (2.0, 2.1 ...). If the table is not there yet, fall back to one row per step.
+    let versions = [];
+    try {
+      const { data: vdata, error: verr } = await sb.from('email_step_versions')
+        .select('step_number, draft_id, version_label, version_number');
+      if (!verr && Array.isArray(vdata)) versions = vdata;
+    } catch (e) {}
+    const useVer = versions.length > 0;
+    const verByDraft = new Map(versions.map(v => [String(v.draft_id), v]));
+
     const blank = () => ({ sent: 0, failed: 0, delivered: 0, opened: 0, clicked: 0 });
-    const byStep = new Map();
+    const buckets = new Map(); // one per step, or one per (step, template) when versions exist
+    const getBucket = (step, draftId) => {
+      const did = useVer && draftId != null ? String(draftId) : null;
+      const key = useVer ? `${step}|${did || ''}` : String(step);
+      if (!buckets.has(key)) buckets.set(key, { step, draft_id: did, b: blank() });
+      return buckets.get(key);
+    };
     for (const s of sends) {
       const step = s.automation_step;
       if (!step) continue;
-      if (!byStep.has(step)) byStep.set(step, blank());
-      const bucket = byStep.get(step);
+      const bucket = getBucket(step, s.draft_id).b;
       bucket.sent++;
       if (s.status === 'failed') bucket.failed++;
       if (s.delivered_at) bucket.delivered++;
       if (s.opened_at) bucket.opened++;
       if (s.clicked_at) bucket.clicked++;
     }
+    // Every step's live template shows up, even with no sends yet.
+    for (const seq of sequence || []) getBucket(seq.step_number, seq.draft_id);
+
+    const subjById = new Map();
+    if (useVer) {
+      const ids = [...new Set([...buckets.values()].map(x => x.draft_id).filter(Boolean))];
+      if (ids.length) {
+        const { data: dr } = await sb.from('email_drafts').select('id, subject').in('id', ids);
+        for (const d of dr || []) subjById.set(String(d.id), d.subject);
+      }
+    }
+    const seqByStep = new Map((sequence || []).map(s => [s.step_number, s]));
 
     const pct = (n, d) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
     const shape = (step_number, subject, delay_days, b) => ({
@@ -95,18 +128,25 @@ export default async function handler(req, res) {
       click_rate: pct(b.clicked, b.sent),
     });
 
-    const steps = (sequence || []).map(seq => {
-      const b = byStep.get(seq.step_number) || blank();
-      byStep.delete(seq.step_number);
-      return shape(seq.step_number, seq.email_drafts?.subject || `Step ${seq.step_number}`, seq.delay_days, b);
-    });
-
-    // Step numbers left over belonged to a sequence step that's since been
-    // edited/removed — still show them so the numbers aren't silently dropped.
-    for (const [stepNum, b] of byStep.entries()) {
-      steps.push(shape(stepNum, `Step ${stepNum} (no longer in sequence)`, null, b));
+    const steps = [];
+    for (const x of buckets.values()) {
+      const seq = seqByStep.get(x.step);
+      let label = null, order = -1, subject = seq?.email_drafts?.subject || null;
+      if (useVer && x.draft_id) {
+        const v = verByDraft.get(x.draft_id);
+        if (v && Number(v.step_number) === Number(x.step)) { label = v.version_label; order = v.version_number; }
+        subject = subjById.get(x.draft_id) || subject;
+      }
+      // A step that has since been removed from the sequence is still shown so the numbers aren't dropped.
+      if (!seq) subject = `Step ${x.step} (no longer in sequence)`;
+      else if (!subject) subject = `Step ${x.step}`;
+      const row = shape(x.step, subject, seq ? seq.delay_days : null, x.b);
+      row.version_label = label;
+      row._order = order;
+      steps.push(row);
     }
-    steps.sort((a, b) => a.step_number - b.step_number);
+    steps.sort((a, b) => a.step_number - b.step_number || a._order - b._order);
+    steps.forEach(s => { delete s._order; });
 
     const applied = await fetchApplied();
     const appliedTotals = applied
@@ -114,7 +154,10 @@ export default async function handler(req, res) {
       : { applied: null, applied_new: null };
     if (applied) {
       for (const s of steps) {
-        const v = applied.byStep.get(s.step_number) || { applied: 0, applied_new: 0 };
+        let v;
+        if (!useVer) v = applied.byStep.get(s.step_number) || { applied: 0, applied_new: 0 };
+        else if (s.version_label) v = applied.byVer.get(s.version_label) || { applied: 0, applied_new: 0 };
+        else continue; // older, unlabelled template: can't tell its applications apart
         s.applied = v.applied;
         s.applied_new = v.applied_new;
         s.applied_rate = pct(v.applied, s.sent);
