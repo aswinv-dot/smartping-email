@@ -14,6 +14,38 @@ const sb = createClient(
 //  - delivered = rows with delivered_at (stamped by webhook-infobip.js)
 //  - failed    = rows the webhook marked failed (REJECTED / UNDELIVERABLE)
 //  - opened / clicked = rows with opened_at / clicked_at
+// Applied counts per drip campaign, from a counts-only Metabase card.
+// Set METABASE_APPLIED_URL in Vercel. Cached 60s. Returns null if unavailable.
+let appliedCache = { at: 0, val: null };
+async function fetchApplied() {
+  const url = process.env.METABASE_APPLIED_URL;
+  if (!url) return null;
+  if (appliedCache.val && Date.now() - appliedCache.at < 60000) return appliedCache.val;
+  try {
+    const r = await fetch(url, { headers: { 'Accept-Encoding': 'identity' } });
+    if (!r.ok) return appliedCache.val;
+    const rows = await r.json();
+    if (!Array.isArray(rows)) return appliedCache.val;
+    const byStep = new Map();
+    let total = 0, totalNew = 0;
+    for (const row of rows) {
+      const app = Number(row.applied_overall) || 0;
+      const nw = Number(row.new_leads_overall) || 0;
+      total += app; totalNew += nw;
+      const m = String(row.latest_utm_campaign || '').match(/DripMarketing_?(\d+)/i);
+      if (!m) continue;
+      const k = parseInt(m[1], 10);
+      const cur = byStep.get(k) || { applied: 0, applied_new: 0 };
+      cur.applied += app; cur.applied_new += nw;
+      byStep.set(k, cur);
+    }
+    appliedCache = { at: Date.now(), val: { byStep, total, totalNew } };
+    return appliedCache.val;
+  } catch (e) {
+    return appliedCache.val;
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   try {
@@ -76,6 +108,19 @@ export default async function handler(req, res) {
     }
     steps.sort((a, b) => a.step_number - b.step_number);
 
+    const applied = await fetchApplied();
+    const appliedTotals = applied
+      ? { applied: applied.total, applied_new: applied.totalNew }
+      : { applied: null, applied_new: null };
+    if (applied) {
+      for (const s of steps) {
+        const v = applied.byStep.get(s.step_number) || { applied: 0, applied_new: 0 };
+        s.applied = v.applied;
+        s.applied_new = v.applied_new;
+        s.applied_rate = pct(v.applied, s.sent);
+      }
+    }
+
     const totals = steps.reduce((acc, s) => ({
       sent: acc.sent + s.sent,
       failed: acc.failed + s.failed,
@@ -90,6 +135,9 @@ export default async function handler(req, res) {
       totals: {
         ...totals,
         delivered_rate: pct(totals.delivered, totals.sent),
+        applied: appliedTotals.applied,
+        applied_new: appliedTotals.applied_new,
+        applied_rate: appliedTotals.applied == null ? null : pct(appliedTotals.applied, totals.sent),
         open_rate: pct(totals.opened, totals.sent),
         click_rate: pct(totals.clicked, totals.sent),
       },

@@ -136,7 +136,7 @@ textarea.form-input{resize:vertical;min-height:70px;font-family:monospace;font-s
     <div class="sec-label">Per-Step Analytics — delivery, open &amp; click rates by sequence step</div>
     <div class="table-wrap" style="max-height:none">
       <table>
-        <thead><tr><th>Step</th><th>Draft</th><th>Sent</th><th>Failed</th><th>Delivered</th><th>Opened</th><th>Clicked</th><th>Delivered %</th><th>Open %</th><th>Click %</th></tr></thead>
+        <thead><tr><th>Step</th><th>Draft</th><th>Sent</th><th>Failed</th><th>Delivered</th><th>Opened</th><th>Clicked</th><th>Delivered %</th><th>Open %</th><th>Click %</th><th>Applied</th><th>Applied %</th></tr></thead>
         <tbody id="analytics-tbody"></tbody>
       </table>
     </div>
@@ -399,10 +399,12 @@ async function loadAnalytics(){
         <td>${s.delivered_rate}%</td>
         <td>${s.open_rate}%</td>
         <td>${s.click_rate}%</td>
+        <td>${s.applied == null ? "n/a" : s.applied + (s.applied_new ? " (" + s.applied_new + " new)" : "")}</td>
+        <td>${s.applied_rate == null ? "n/a" : s.applied_rate + "%"}</td>
       </tr>`).join('') : '<tr><td colspan="10"><div class="empty-box">No automation sends yet.</div></td></tr>';
     const t = d.totals||{};
     document.getElementById('analytics-hint').textContent = rows.length
-      ? `Overall: ${t.sent||0} sent · ${t.delivered_rate||0}% delivered · ${t.open_rate||0}% opened · ${t.click_rate||0}% clicked. Rates are of sends, not of the pool.`
+      ? `Overall: ${t.sent||0} sent · ${t.delivered_rate||0}% delivered · ${t.open_rate||0}% opened · ${t.click_rate||0}% clicked${t.applied != null ? " · " + t.applied + " applied (" + t.applied_new + " new)" : ""}. Rates are of sends, not of the pool.`
       : '';
   }catch(e){}
 }
