@@ -318,6 +318,7 @@ async function saveDraft() {
     const alsoExisting = document.getElementById('apply-existing').checked;
     if (!info) { alert('Drip step list not loaded. Refresh the page and try again.'); btn.disabled = false; btn.textContent = '💾 Save'; return; }
     const ok = confirm(`Save as version ${info.next_label} of drip step ${info.step_number}?\n\n` +
+      `• The name is filled in by the system (for example Drip_${String(info.step_number).padStart(2,'0')}.${info.next_label.split('.')[1]}).\n` +
       `• Version ${info.version_label || ''} stays as it is, with its sends and report.\n` +
       `• Link tags in this email change to _${info.step_number}_${info.next_label.split('.')[1]}.\n` +
       (alsoExisting ? '• It goes to NEW leads AND to leads already in the drip who have not yet received this step.' : '• It goes to leads who join the pool from now on. Leads already in the drip keep the old version.') +
@@ -331,6 +332,7 @@ async function saveDraft() {
       if (d2.error) throw new Error(d2.error);
       currentId = d2.draft.id;
       document.getElementById('editor-area').innerHTML = d2.draft.body || '';
+      document.getElementById('f-name').value = d2.draft.campaign_name || '';
       document.getElementById('delete-btn').style.display = '';
       document.getElementById('apply-existing').checked = false;
       updatePreview();

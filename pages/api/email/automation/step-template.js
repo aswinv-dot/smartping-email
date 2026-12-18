@@ -67,8 +67,12 @@ export default async function handler(req, res) {
       const k = Math.max(...existing.map(v => v.version_number)) + 1;
 
       const { html, count } = rewriteTags(draft.body, step, k);
+
+      // The system names the version: "Drip_02" -> "Drip_02.1" -> "Drip_02.2".
+      const { data: liveDraft } = await sb.from('email_drafts').select('campaign_name').eq('id', seqRow.draft_id).maybeSingle();
+      const baseName = String(liveDraft?.campaign_name || '').trim().replace(/\.\d+$/, '') || `Drip_${String(step).padStart(2, '0')}`;
       const row = {
-        campaign_name: draft.campaign_name || '',
+        campaign_name: `${baseName}.${k}`,
         from_name: draft.from_name || '',
         subject: draft.subject,
         preview_text: draft.preview_text || '',
