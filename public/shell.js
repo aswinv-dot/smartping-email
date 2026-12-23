@@ -230,11 +230,12 @@
 
     // Best-effort engine status pill in the sidebar footer, using the same
     // health/automation-status endpoint the email pages themselves poll.
-    fetch('/api/email/automation/status').then(r => r.json()).then(d => {
+    let engProd = ''; try { engProd = localStorage.getItem('tt-product') || ''; } catch (e) {}
+    fetch('/api/email/automation/status' + (engProd ? '?product=' + encodeURIComponent(engProd) : '')).then(r => r.json()).then(d => {
       const el = document.getElementById('shell-engine-status');
       const status = (d.state && d.state.status) || 'stopped';
       el.className = 'shell-status' + (status === 'running' ? '' : ' down');
-      el.querySelector('span:last-child').textContent = 'Engine: ' + status;
+      el.querySelector('span:last-child').textContent = (engProd ? engProd + ': ' : 'Engine: ') + status;
     }).catch(() => {});
   }
 

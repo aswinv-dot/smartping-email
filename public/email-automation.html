@@ -92,9 +92,11 @@ textarea.form-input{resize:vertical;min-height:70px;font-family:monospace;font-s
   <!-- ENGINE CONTROLS -->
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
-      <div class="sec-label" style="margin-bottom:0">Engine</div>
+      <div class="sec-label" style="margin-bottom:0">Engine <span id="engine-product" style="font-weight:400;color:var(--muted2)"></span></div>
       <span class="badge" id="engine-badge">—</span>
     </div>
+    <div id="not-live" style="display:none;margin-bottom:14px;padding:12px 14px;border-radius:10px;background:#fef3c7;color:#92400e;font-size:13px;line-height:1.5"></div>
+    <div id="engine-table" style="margin-bottom:14px"></div>
     <div class="grid4" style="margin-bottom:14px">
       <div class="stat-tile"><div class="stat-num" id="stat-active">0</div><div class="stat-label">Active in pool</div></div>
       <div class="stat-tile"><div class="stat-num" id="stat-completed">0</div><div class="stat-label">Completed</div></div>
@@ -251,6 +253,12 @@ const RUN_API = '/api/email/automation/run';
 const STATUS_API = '/api/email/automation/status';
 const ANALYTICS_API = '/api/email/automation/analytics';
 
+// The product this page is working on: the global selector, or Opportunity Card when "All products".
+const ttProdSel = () => { try { return localStorage.getItem('tt-product') || ''; } catch (e) { return ''; } };
+const effProduct = () => ttProdSel() || 'Opportunity Card';
+const pq = (sep) => sep + 'product=' + encodeURIComponent(effProduct());
+let lastEngines = [];
+
 let drafts = [];
 let sequenceSteps = []; // [{draft_id, delay_days}]
 
@@ -282,7 +290,7 @@ function addStep(){ sequenceSteps.push({draft_id:'', delay_days:1}); renderSeque
 function removeStep(i){ sequenceSteps.splice(i,1); renderSequence(); }
 async function loadSequence(){
   try{
-    const r = await fetch(SEQ_API); const d = await r.json();
+    const r = await fetch(SEQ_API + pq('?')); const d = await r.json();
     sequenceSteps = (d.steps||[]).map(s=>({draft_id:s.draft_id, delay_days:s.delay_days}));
     renderSequence();
   }catch(e){ renderSequence(); }
@@ -291,7 +299,7 @@ async function saveSequence(){
   const clean = sequenceSteps.filter(s=>s.draft_id);
   if(!clean.length){ flash('seq-msg','Add at least one step with a draft selected','err'); return; }
   try{
-    const r = await fetch(SEQ_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({steps:clean})});
+    const r = await fetch(SEQ_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({steps:clean, product:effProduct()})});
     const d = await r.json();
     if(d.error) throw new Error(d.error);
     flash('seq-msg','✓ Saved','ok');
@@ -302,7 +310,10 @@ async function saveSequence(){
 // ── ENGINE ───────────────────────────────────────────────────
 async function loadStatus(){
   try{
-    const r = await fetch(STATUS_API); const d = await r.json();
+    const r = await fetch(STATUS_API + pq('?')); const d = await r.json();
+    lastEngines = d.engines || [];
+    const ep = document.getElementById('engine-product'); if(ep) ep.textContent = '· '+(d.product||effProduct());
+    renderEngines(d);
     const badge = document.getElementById('engine-badge');
     badge.textContent = (d.state.status||'stopped').toUpperCase();
     badge.className = 'badge '+(d.state.status||'stopped');
@@ -313,17 +324,41 @@ async function loadStatus(){
     document.getElementById('stat-mb-matched').textContent = d.state.last_sync_matched ?? '—';
     document.getElementById('stat-mb-added').textContent = d.state.last_sync_added ?? '—';
     document.getElementById('stat-mb-synced').textContent = d.state.last_sync_at ? new Date(d.state.last_sync_at).toLocaleString('en-IN') : 'Never — start the engine or hit Run Now';
-    if(!sequenceSteps.length && d.sequence?.length){
-      sequenceSteps = d.sequence.map(s=>({draft_id:s.draft_id, delay_days:s.delay_days}));
-    }
+    sequenceSteps = (d.sequence||[]).map(s=>({draft_id:s.draft_id, delay_days:s.delay_days}));
   }catch(e){}
   await loadDrafts(); // always refresh, so new template versions appear in the step dropdowns; ensure drafts are in hand before rendering, so saved draft_ids resolve to their <option>
-  if(!sequenceSteps.length) await loadSequence();
   renderSequence();
+}
+async function controlEngineFor(product, action){
+  try{
+    const r = await fetch(CTRL_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, product})});
+    const d = await r.json();
+    if(d.error) throw new Error(d.error);
+    flash('engine-msg', `✓ ${product}: engine ${action==='start'?'started':action==='pause'?'paused':'stopped'}`, 'ok');
+    loadStatus();
+  }catch(e){ flash('engine-msg','Failed: '+e.message,'err'); }
+}
+function renderEngines(d){
+  const live = d.state && d.state.status === 'running';
+  const none = !(d.sequence||[]).length;
+  const ban = document.getElementById('not-live');
+  if(ban){
+    if(!live || none){
+      ban.style.display='block';
+      ban.innerHTML = '<b>Campaign not live</b> for '+esc(d.product||effProduct())+'. '+(none ? 'No emails are set up for this product yet.' : 'Its engine is '+esc(d.state.status||'stopped')+'.')+' Leads of this product are not added and no emails go out until you start it.';
+    } else ban.style.display='none';
+  }
+  const t = document.getElementById('engine-table');
+  if(t){
+    t.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="text-align:left;color:var(--muted2)"><th style="padding:6px">Product</th><th>Engine</th><th>Email steps</th><th></th></tr>'+
+      (d.engines||[]).map(e=>'<tr style="border-top:1px solid var(--border,#e2e8f0)"><td style="padding:6px"><b>'+esc(e.product)+'</b></td><td><span class="badge '+esc(e.status)+'">'+esc(String(e.status).toUpperCase())+'</span></td><td>'+e.steps+'</td><td style="text-align:right">'+
+      (e.status==='running' ? '<button class="btn-amber" style="padding:4px 10px" onclick="controlEngineFor(\''+esc(e.product)+'\',\'pause\')">Pause</button>' : '<button class="btn-green" style="padding:4px 10px" onclick="controlEngineFor(\''+esc(e.product)+'\',\'start\')">Start</button>')+
+      '</td></tr>').join('')+'</table>';
+  }
 }
 async function controlEngine(action){
   try{
-    const r = await fetch(CTRL_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action})});
+    const r = await fetch(CTRL_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, product:effProduct()})});
     const d = await r.json();
     if(d.error) throw new Error(d.error);
     flash('engine-msg', `✓ Engine ${action}ed`, 'ok');
@@ -334,7 +369,7 @@ async function checkToday(){
   const p = document.getElementById('check-panel'), b = document.getElementById('check-btn');
   p.style.display = 'block'; p.innerHTML = 'Checking today...'; b.disabled = true;
   try{
-    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'check'})});
+    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'check', product:effProduct()})});
     const d = await r.json();
     if(d.error) throw new Error(d.error);
     const newLeads = d.has_step1 ? (d.new_leads||0) : 0;
@@ -385,7 +420,7 @@ async function runNow(){
 // ── ANALYTICS ────────────────────────────────────────────────
 const ttProd = () => { try { return localStorage.getItem('tt-product') || ''; } catch (e) { return ''; } };
 const ttq = (sep) => { const p = ttProd(); return p ? sep + 'product=' + encodeURIComponent(p) : ''; };
-window.TTProductChanged = () => { loadAnalytics(); loadPool(); loadConversion(); loadDaily(); };
+window.TTProductChanged = () => { sequenceSteps = []; loadStatus(); loadAnalytics(); loadPool(); loadConversion(); loadDaily(); };
 async function loadAnalytics(){
   try{
     const r = await fetch(ANALYTICS_API + ttq('?')); const d = await r.json();

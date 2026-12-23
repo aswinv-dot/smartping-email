@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { verifySession } from '../../../../lib/crmSession';
-import { PROGRAMS, digits, istDayKey, dayStartMs, DAY_MS, parseCardTime, loadCohortRows, productParam } from '../../../../lib/productFilter';
+import { PROGRAMS, digits, istDayKey, dayStartMs, DAY_MS, parseCardTime, loadCohortRows, productParam, productLeadIds } from '../../../../lib/productFilter';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -333,7 +333,11 @@ export default async function handler(req, res) {
     if (mode === 'cohorts') return res.status(200).json({ success: true, ...(await cohortsMode(month, program)) });
     if (mode === 'funnel' || mode === 'paid') {
       let cset = null;
-      if (month || program) cset = cohortLeadSet(await loadCohortRows(), month, program);
+      if (month || program) {
+        const crows = await loadCohortRows().catch(() => null);
+        if (crows) cset = cohortLeadSet(crows, month, program);
+        else if (program && !month) cset = await productLeadIds(sb, program); // no cohort card: use the pool's own product
+      }
       if (mode === 'funnel') return res.status(200).json({ success: true, ...(await funnel(from, to, cset)) });
       return res.status(200).json({ success: true, ...(await paidList(from, to, cset)) });
     }

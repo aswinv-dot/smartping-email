@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { rewriteTags } from '../../../../lib/stepVersions';
+import { PROGRAMS, DEFAULT_PRODUCT, hasProductCols, scoped } from '../../../../lib/productFilter';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -16,12 +17,15 @@ const sb = createClient(
 //         changed. Nothing old is deleted or edited.
 export default async function handler(req, res) {
   try {
+    const pc = await hasProductCols(sb);
+    const pick = (v) => (PROGRAMS.includes(String(v || '')) ? String(v) : DEFAULT_PRODUCT);
     if (req.method === 'GET') {
-      const { data: seq, error: sErr } = await sb.from('email_automation_sequence')
-        .select('step_number, draft_id, email_drafts(subject)').order('step_number', { ascending: true });
+      const product = pick(req.query.product);
+      const { data: seq, error: sErr } = await scoped(sb.from('email_automation_sequence')
+        .select('step_number, draft_id, email_drafts(subject)'), product, pc).order('step_number', { ascending: true });
       if (sErr) throw sErr;
-      const { data: vers, error: vErr } = await sb.from('email_step_versions')
-        .select('step_number, draft_id, version_label, version_number');
+      const { data: vers, error: vErr } = await scoped(sb.from('email_step_versions')
+        .select('step_number, draft_id, version_label, version_number'), product, pc);
       if (vErr) return res.status(200).json({ ready: false, error: vErr.message, steps: [], version_draft_ids: [] });
       const steps = (seq || []).map(s => {
         const mine = (vers || []).filter(v => v.step_number === s.step_number);
@@ -40,17 +44,18 @@ export default async function handler(req, res) {
 
     if (req.method === 'POST') {
       const { step_number, draft, apply_existing } = req.body || {};
+      const product = pick(req.body && req.body.product);
       const step = Number(step_number);
       if (!Number.isInteger(step) || step < 1) return res.status(400).json({ error: 'step_number required' });
       if (!draft || !draft.body || !draft.subject) return res.status(400).json({ error: 'draft with subject and body required' });
 
-      const { data: seqRow, error: sErr } = await sb.from('email_automation_sequence')
-        .select('step_number, draft_id').eq('step_number', step).maybeSingle();
+      const { data: seqRow, error: sErr } = await scoped(sb.from('email_automation_sequence')
+        .select('step_number, draft_id').eq('step_number', step), product, pc).maybeSingle();
       if (sErr) throw sErr;
       if (!seqRow) return res.status(400).json({ error: `Step ${step} is not in the sequence` });
 
-      const { data: existing, error: vErr } = await sb.from('email_step_versions')
-        .select('version_number, draft_id').eq('step_number', step);
+      const { data: existing, error: vErr } = await scoped(sb.from('email_step_versions')
+        .select('version_number, draft_id').eq('step_number', step), product, pc);
       if (vErr) return res.status(500).json({ error: 'Run email_step_versions.sql in Supabase first. (' + vErr.message + ')' });
 
       // Make sure the step's current template is on record as the baseline.
@@ -60,6 +65,7 @@ export default async function handler(req, res) {
         const { error: bErr } = await sb.from('email_step_versions').insert([{
           step_number: step, draft_id: String(seqRow.draft_id), version_label: `${step}.${base}`,
           version_number: base, activated_at: '2000-01-01T00:00:00Z', applies_to_existing: true,
+          ...(pc ? { product } : {}),
         }]);
         if (bErr) throw bErr;
         existing.push({ version_number: base, draft_id: String(seqRow.draft_id) });
@@ -86,14 +92,15 @@ export default async function handler(req, res) {
       const { data: vRow, error: iErr } = await sb.from('email_step_versions').insert([{
         step_number: step, draft_id: String(newDraft.id), version_label: label, version_number: k,
         activated_at: new Date().toISOString(), applies_to_existing: !!apply_existing,
+        ...(pc ? { product } : {}),
       }]).select().single();
       if (iErr) {
         await sb.from('email_drafts').delete().eq('id', newDraft.id);
         throw iErr;
       }
 
-      const { error: uErr } = await sb.from('email_automation_sequence')
-        .update({ draft_id: newDraft.id }).eq('step_number', step);
+      const { error: uErr } = await scoped(sb.from('email_automation_sequence')
+        .update({ draft_id: newDraft.id }).eq('step_number', step), product, pc);
       if (uErr) {
         await sb.from('email_step_versions').delete().eq('id', vRow.id);
         await sb.from('email_drafts').delete().eq('id', newDraft.id);

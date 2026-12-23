@@ -221,7 +221,8 @@ let versionDraftIds = []; // templates that are already a drip version (never ed
 
 async function loadStepInfo() {
   try {
-    const r = await fetch('/api/email/automation/step-template');
+    let prod = 'Opportunity Card'; try { prod = localStorage.getItem('tt-product') || prod; } catch (e) {}
+    const r = await fetch('/api/email/automation/step-template?product=' + encodeURIComponent(prod));
     const d = await r.json();
     stepInfo = d.steps || [];
     versionDraftIds = d.version_draft_ids || [];
@@ -327,7 +328,7 @@ async function saveDraft() {
     try {
       const { id: _ignore, ...draftFields } = body;
       const r2 = await fetch('/api/email/automation/step-template', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ step_number: Number(target), draft: draftFields, apply_existing: alsoExisting }) });
+        body: JSON.stringify({ step_number: Number(target), draft: draftFields, apply_existing: alsoExisting, product: (()=>{ try { return localStorage.getItem('tt-product') || 'Opportunity Card'; } catch (e) { return 'Opportunity Card'; } })() }) });
       const d2 = await r2.json();
       if (d2.error) throw new Error(d2.error);
       currentId = d2.draft.id;

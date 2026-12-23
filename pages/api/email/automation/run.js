@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { sendInfobipEmail } from '../../../../lib/infobip';
 import { promises as dns } from 'dns';
 import { loadVersionCtx, resolveDraft } from '../../../../lib/stepVersions';
+import { PROGRAMS, DEFAULT_PRODUCT, stateIdFor, hasProductCols, scoped, productParam } from '../../../../lib/productFilter';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -172,7 +173,12 @@ function istDateKey(v) {
 //     their status — are never re-added or reset (on_conflict do nothing).
 //  2. REFRESH — for every lead already in the pool who appears in the card,
 //     current_status / current_stage are updated to what the card says now.
-async function syncPoolFromMetabase(dryRun = false) {
+// PRODUCTS: every lead on the card carries a `product` (Opportunity Card, Nurses & Physiotherapists,
+// Canada PR, Australia PR). A lead with a missing/unknown product is never added (strict). An old card
+// with no `product` column at all is read as Opportunity Card, as before.
+// RULE: a lead joins the pool only while THEIR product's engine is running (isOn). Leads of a product
+// whose engine is off are not added, so nobody gets a stale Step 1 weeks later when it is switched on.
+async function syncPoolFromMetabase(dryRun = false, pc = false, isOn = () => true) {
   const res = await fetch(METABASE_EMAIL_URL, { headers: { 'Accept-Encoding': 'identity' } });
   const rows = await res.json();
   if (!Array.isArray(rows)) throw new Error('Metabase returned an unexpected response');
@@ -187,16 +193,24 @@ async function syncPoolFromMetabase(dryRun = false) {
       status: r.lead_status || null,
       stage: r.lead_stage || null,
       lastAttended: istDateKey(r.last_attended_date || r.webinar_time_ist),
+      product: Object.prototype.hasOwnProperty.call(r, 'product')
+        ? (PROGRAMS.includes(String(r.product || '').trim()) ? String(r.product).trim() : null)
+        : DEFAULT_PRODUCT,
     }))
     .filter(c => c.email);
 
-  // Dedup within this batch (Metabase can repeat a lead across rows).
-  const byEmail = new Map(candidates.map(c => [c.email, c]));
-  const unique = [...byEmail.values()];
+  // Dedup within this batch (Metabase can repeat a lead across rows). The first row wins
+  // (the card is sorted by webinar time), so a lead who attended two products stays in the first.
+  const byEmail = new Map();
+  for (const c of candidates) if (!byEmail.has(c.email)) byEmail.set(c.email, c);
+  const unique = [...byEmail.values()].filter(c => c.product); // strict: no product / unknown product = never added
 
   const entryDates = new Set();
   for (let i = 0; i < ENTRY_DAYS; i++) entryDates.add(new Date(Date.now() + IST_OFFSET_MS - i * 86400000).toISOString().slice(0, 10));
-  const entrants = unique.filter(c => entryDates.has(c.lastAttended));
+  const inWindow = unique.filter(c => entryDates.has(c.lastAttended));
+  const entrants = inWindow.filter(c => isOn(c.product)); // rule: only products whose engine is running
+  const skippedOff = {};
+  for (const c of inWindow) if (!isOn(c.product)) skippedOff[c.product] = (skippedOff[c.product] || 0) + 1;
   const nowIso = new Date().toISOString();
 
   let added = 0;
@@ -216,6 +230,7 @@ async function syncPoolFromMetabase(dryRun = false) {
       initial_status: c.status, initial_stage: c.stage,
       current_status: c.status, current_stage: c.stage, current_updated_at: nowIso,
       status: v.ok ? 'active' : 'removed',
+      ...(pc ? { product: c.product } : {}),
       ...(v.ok ? {} : { removed_reason: `blocked: ${v.reason}`, removed_at: nowIso }),
     }));
     const rejected = checked.filter(x => !x.v.ok);
@@ -237,7 +252,7 @@ async function syncPoolFromMetabase(dryRun = false) {
   }
 
   // Check-only mode (the "Check & Run Today" button): report, change nothing.
-  if (dryRun) return { matched: entrants.length, added: 0, would_add: wouldAdd, would_block: blockedCount, blocked_sample: blockedSample, sample };
+  if (dryRun) return { matched: entrants.length, added: 0, would_add: wouldAdd, would_block: blockedCount, blocked_sample: blockedSample, sample, skipped_engine_off: skippedOff };
 
   // Refresh current status/stage for leads already in the pool.
   let refreshed = 0;
@@ -258,7 +273,7 @@ async function syncPoolFromMetabase(dryRun = false) {
     refreshed = changes.length;
   }
 
-  return { matched: entrants.length, added, blocked: blockedCount, refreshed };
+  return { matched: entrants.length, added, blocked: blockedCount, refreshed, skipped_engine_off: skippedOff };
 }
 
 // Works out who is due their next step. Pure (no database writes), so the
@@ -403,11 +418,105 @@ async function reactivateForPush(emails) {
 //    passed since last_sent_at) and sends, up to MAX_PER_TICK.
 //  - phase 'both' (default, e.g. the "Run Now" button) — runs sync then
 //    send back to back, for manual testing.
+async function readEngineStates() {
+  const { data } = await sb.from('email_automation_state').select('*');
+  return new Map((data || []).map(r => [r.id, r]));
+}
+
+// One product's pass: its own sequence, its own pool, its own engine. A lead is only ever
+// emailed from the sequence of the product they belong to.
+async function runProduct({ product, pc, phase, pushInfo, unsubSet, baseUrl, notifyUrl, cap }) {
+  const { data: sequence, error: seqErr } = await scoped(sb.from('email_automation_sequence')
+    .select('*, email_drafts(id,subject,body,from_name)'), product, pc).order('step_number', { ascending: true });
+  if (seqErr) throw seqErr;
+  if (!sequence?.length) return { skipped: 'no sequence configured', due: 0, sent: 0, failed: 0, completed: 0, removed: 0 };
+
+  const { data: pool, error: poolErr } = pushInfo
+    ? (pushInfo.activated.length
+        ? await fetchAllRows(() => scoped(sb.from('email_automation_pool').select('*').eq('status', 'active').in('email', pushInfo.activated), product, pc))
+        : { data: [], error: null })
+    : await fetchAllRows(() => scoped(sb.from('email_automation_pool').select('*').eq('status', 'active'), product, pc));
+  if (poolErr) throw poolErr;
+  // Belt and braces: never touch a lead tagged with another product.
+  const mine = (pool || []).filter(c => !pc || c.product === product);
+
+  const { due, toComplete, toRemove } = computeDue(mine, sequence, unsubSet, Date.now());
+
+  await Promise.all([
+    toComplete.length ? sb.from('email_automation_pool').update({ status: 'completed', updated_at: new Date().toISOString() }).in('id', toComplete) : null,
+    toRemove.length ? sb.from('email_automation_pool').update({ status: 'removed', updated_at: new Date().toISOString() }).in('id', toRemove) : null,
+  ]);
+
+  // Oldest-waiting-first so nobody gets starved by contacts that just joined.
+  due.sort((a, b) => new Date(a.contact.last_sent_at || a.contact.added_at) - new Date(b.contact.last_sent_at || b.contact.added_at));
+
+  const versionCtx = await loadVersionCtx(sb, pc ? product : null); // template versions; null = use each step's current template
+
+  let sent = 0, failed = 0;
+  const sendLogs = [];
+  // Each email's log row is saved the moment it is sent (not after the whole
+  // loop), so Infobip's delivery report finds its row when it arrives.
+  const pendingInserts = [];
+  const logRow = (row) => {
+    sendLogs.push(row);
+    pendingInserts.push(sb.from('email_sends').insert(row).then(({ error }) => {
+      if (error) console.error('email_sends insert failed:', error.message);
+    }));
+  };
+  const poolUpdates = [];
+
+  for (const { contact, step } of due) {
+    if (cap.remaining <= 0) break;
+    const draft = resolveDraft(versionCtx, contact, step);
+    if (!draft) { failed++; continue; }
+
+    try {
+      const unsubUrl = `${baseUrl}/api/email/unsubscribe?email=${encodeURIComponent(contact.email)}`;
+      const bodyHtml = resolveTokens(draft.body, contact);
+      const footerHtml = `<br/><hr/><p style="font-size:11px;color:#999;line-height:1.5">You're receiving this email because you opted in. <a href="${unsubUrl}">Unsubscribe</a><br/><a href="${MAPS_URL}" style="color:#999;text-decoration:underline">${FOOTER_ADDRESS}</a></p>`;
+      const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${String(draft.subject || '').replace(/</g, '&lt;')}</title></head><body>${bodyHtml}${footerHtml}</body></html>`;
+      const text = `${htmlToText(bodyHtml)}\n\n----\nYou're receiving this email because you opted in. Unsubscribe: ${unsubUrl}\n${FOOTER_ADDRESS}\n${MAPS_URL}`;
+      const from = `${draft.from_name} <${process.env.INFOBIP_SENDER_EMAIL}>`;
+
+      const { messageId } = await sendInfobipEmail({ from, to: contact.email, subject: draft.subject, html, text, notifyUrl });
+
+      // email_sends now has infobip_message_id, so delivery/open/click reports can match this row.
+      logRow({ id: messageId, infobip_message_id: messageId, draft_id: draft.id, email: contact.email, status: 'sent', sent_at: new Date().toISOString(), source: 'automation', automation_step: step.step_number });
+      poolUpdates.push({ id: contact.id, current_step: step.step_number, last_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+      sent++; cap.remaining--;
+    } catch (e) {
+      console.error(`automation send failed for ${contact.email}:`, e.message);
+      logRow({ id: `auto_${contact.email}_err_${Date.now()}`, draft_id: draft.id, email: contact.email, status: 'failed', source: 'automation', automation_step: step.step_number });
+      failed++;
+    }
+  }
+
+  await Promise.all(pendingInserts);
+  await Promise.all(poolUpdates.map(u => {
+    const { id, ...patch } = u;
+    return sb.from('email_automation_pool').update(patch).eq('id', id);
+  }));
+  if (sendLogs.some(l => l.status === 'sent')) {
+    await Promise.all(sendLogs.filter(l => l.status === 'sent').map(l =>
+      sb.rpc('bump_email_contact_stats', { p_email: l.email, p_sent: 1 }).then(() => {}).catch(() => {})
+    ));
+  }
+
+  if (phase !== 'push') await sb.from('email_automation_state').update({ last_run_at: new Date().toISOString() }).eq('id', stateIdFor(product));
+  return { due: due.length, sent, failed, completed: toComplete.length, removed: toRemove.length };
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
     const phase = req.body?.phase || 'both';
     let sync = null;
+
+    // Each product has its own engine switch. Before product_engines.sql is run there is only the
+    // original switch (Opportunity Card), exactly as it was.
+    const pc = await hasProductCols(sb);
+    const states = await readEngineStates();
+    const isOn = (product) => (pc || product === DEFAULT_PRODUCT) && states.get(stateIdFor(product))?.status === 'running';
 
     // phase 'push' — send to the addresses ticked in the "Bad emails" panel, and
     // only them. Needs the engine running, like any send.
@@ -417,14 +526,15 @@ export default async function handler(req, res) {
       if (!pushEmails.length) return res.status(400).json({ error: 'No addresses selected' });
     }
 
-    // phase 'check' — read-only. Powers the "Check & Run Today" button: says who
-    // is not in the pool yet and who is due, sends and changes nothing. Works
-    // whatever the engine status is.
+    // phase 'check' — read-only. Powers the "Check & Run Today" button for ONE product
+    // (body.product, default Opportunity Card): says who is not in the pool yet and who is due,
+    // sends and changes nothing. Works whatever the engine status is.
     if (phase === 'check') {
-      const syncCheck = await syncPoolFromMetabase(true);
-      const { data: state } = await sb.from('email_automation_state').select('*').eq('id', 'default').single();
-      const { data: sequence } = await sb.from('email_automation_sequence').select('step_number,delay_days').order('step_number', { ascending: true });
-      const { data: pool, error: poolErr } = await fetchAllRows(() => sb.from('email_automation_pool').select('*').eq('status', 'active'));
+      const product = productParam(req.body?.product) || DEFAULT_PRODUCT;
+      const syncCheck = await syncPoolFromMetabase(true, pc, isOn);
+      const state = states.get(stateIdFor(product)) || null;
+      const { data: sequence } = await scoped(sb.from('email_automation_sequence').select('step_number,delay_days'), product, pc).order('step_number', { ascending: true });
+      const { data: pool, error: poolErr } = await fetchAllRows(() => scoped(sb.from('email_automation_pool').select('*').eq('status', 'active'), product, pc));
       if (poolErr) throw poolErr;
       const { data: unsubs } = await sb.from('email_unsubscribes').select('email');
       const unsubSet = new Set((unsubs || []).map(u => u.email.toLowerCase()));
@@ -440,13 +550,14 @@ export default async function handler(req, res) {
       const [{ count: sentToday }, { count: failedToday }] = await Promise.all([countToday('sent'), countToday('failed')]);
 
       return res.status(200).json({
-        success: true, phase: 'check',
+        success: true, phase: 'check', product,
         engine: state?.status || 'stopped',
         matched_today: syncCheck.matched,
         new_leads: syncCheck.would_add || 0,
         new_leads_sample: syncCheck.sample || [],
         blocked_new: syncCheck.would_block || 0,
         blocked_sample: syncCheck.blocked_sample || [],
+        skipped_engine_off: syncCheck.skipped_engine_off || {},
         due_existing: due.length,
         bounced_to_remove: bounceCheck.removed,
         bounced_sample: bounceCheck.sample,
@@ -454,12 +565,12 @@ export default async function handler(req, res) {
         sent_today: sentToday || 0,
         failed_today: failedToday || 0,
         last_run_at: state?.last_run_at || null,
-        last_sync_at: state?.last_sync_at || null,
+        last_sync_at: states.get('default')?.last_sync_at || null,
       });
     }
 
     if (phase === 'sync' || phase === 'both') {
-      sync = await syncPoolFromMetabase();
+      sync = await syncPoolFromMetabase(false, pc, isOn);
       await sb.from('email_automation_state').update({
         last_sync_at: new Date().toISOString(), last_sync_matched: sync.matched, last_sync_added: sync.added,
       }).eq('id', 'default');
@@ -469,15 +580,10 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, phase, sync });
     }
 
-    const { data: state } = await sb.from('email_automation_state').select('*').eq('id', 'default').single();
-    if (!state || state.status !== 'running') {
-      return res.status(200).json({ success: true, skipped: true, reason: `engine is ${state?.status || 'not configured'}`, phase, sync });
+    const runnable = PROGRAMS.filter(isOn);
+    if (!runnable.length) {
+      return res.status(200).json({ success: true, skipped: true, reason: 'no product engine is running', phase, sync });
     }
-
-    const { data: sequence, error: seqErr } = await sb.from('email_automation_sequence')
-      .select('*, email_drafts(id,subject,body,from_name)').order('step_number', { ascending: true });
-    if (seqErr) throw seqErr;
-    if (!sequence?.length) return res.status(200).json({ success: true, skipped: true, reason: 'no sequence configured', phase, sync });
 
     let pushInfo = null;
     if (phase === 'push') pushInfo = await reactivateForPush(pushEmails);
@@ -485,89 +591,28 @@ export default async function handler(req, res) {
     if (phase !== 'push') autoRemoved = await autoRemoveBounced(false);
     let paidRemoved = { removed: 0, emails: [], sample: [] };
     if (phase !== 'push') paidRemoved = await autoRemovePaid();
-    const { data: pool, error: poolErr } = pushInfo
-      ? (pushInfo.activated.length
-          ? await fetchAllRows(() => sb.from('email_automation_pool').select('*').eq('status', 'active').in('email', pushInfo.activated))
-          : { data: [], error: null })
-      : await fetchAllRows(() => sb.from('email_automation_pool').select('*').eq('status', 'active'));
-    if (poolErr) throw poolErr;
 
     const { data: unsubs } = await sb.from('email_unsubscribes').select('email');
     const unsubSet = new Set((unsubs || []).map(u => u.email.toLowerCase()));
-
-    const { due, toComplete, toRemove } = computeDue(pool, sequence, unsubSet, Date.now());
-
-    await Promise.all([
-      toComplete.length ? sb.from('email_automation_pool').update({ status: 'completed', updated_at: new Date().toISOString() }).in('id', toComplete) : null,
-      toRemove.length ? sb.from('email_automation_pool').update({ status: 'removed', updated_at: new Date().toISOString() }).in('id', toRemove) : null,
-    ]);
-
-    // Oldest-waiting-first so nobody gets starved by contacts that just joined.
-    due.sort((a, b) => new Date(a.contact.last_sent_at || a.contact.added_at) - new Date(b.contact.last_sent_at || b.contact.added_at));
-
-    const versionCtx = await loadVersionCtx(sb); // template versions; null = use each step's current template
     const baseUrl = process.env.PUBLIC_BASE_URL || 'https://terratern-email-infobip.vercel.app';
     const notifyUrl = `${baseUrl}/api/email/webhook-infobip`;
 
-    let sent = 0, failed = 0;
-    let remaining = MAX_PER_TICK;
-    const sendLogs = [];
-    // Each email's log row is saved the moment it is sent (not after the whole
-    // loop), so Infobip's delivery report finds its row when it arrives.
-    const pendingInserts = [];
-    const logRow = (row) => {
-      sendLogs.push(row);
-      pendingInserts.push(sb.from('email_sends').insert(row).then(({ error }) => {
-        if (error) console.error('email_sends insert failed:', error.message);
-      }));
-    };
-    const poolUpdates = [];
-
-    for (const { contact, step } of due) {
-      if (remaining <= 0) break;
-      const draft = resolveDraft(versionCtx, contact, step);
-      if (!draft) { failed++; continue; }
-
-      try {
-        const unsubUrl = `${baseUrl}/api/email/unsubscribe?email=${encodeURIComponent(contact.email)}`;
-        const bodyHtml = resolveTokens(draft.body, contact);
-        const footerHtml = `<br/><hr/><p style="font-size:11px;color:#999;line-height:1.5">You're receiving this email because you opted in. <a href="${unsubUrl}">Unsubscribe</a><br/><a href="${MAPS_URL}" style="color:#999;text-decoration:underline">${FOOTER_ADDRESS}</a></p>`;
-        const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${String(draft.subject || '').replace(/</g, '&lt;')}</title></head><body>${bodyHtml}${footerHtml}</body></html>`;
-        const text = `${htmlToText(bodyHtml)}\n\n----\nYou're receiving this email because you opted in. Unsubscribe: ${unsubUrl}\n${FOOTER_ADDRESS}\n${MAPS_URL}`;
-        const from = `${draft.from_name} <${process.env.INFOBIP_SENDER_EMAIL}>`;
-
-        const { messageId } = await sendInfobipEmail({ from, to: contact.email, subject: draft.subject, html, text, notifyUrl });
-
-        // email_sends now has infobip_message_id, so delivery/open/click reports can match this row.
-        logRow({ id: messageId, infobip_message_id: messageId, draft_id: draft.id, email: contact.email, status: 'sent', sent_at: new Date().toISOString(), source: 'automation', automation_step: step.step_number });
-        poolUpdates.push({ id: contact.id, current_step: step.step_number, last_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() });
-        sent++; remaining--;
-      } catch (e) {
-        console.error(`automation send failed for ${contact.email}:`, e.message);
-        logRow({ id: `auto_${contact.email}_err_${Date.now()}`, draft_id: draft.id, email: contact.email, status: 'failed', source: 'automation', automation_step: step.step_number });
-        failed++;
-      }
+    const cap = { remaining: MAX_PER_TICK }; // one safety cap shared by all products in this run
+    const total = { due: 0, sent: 0, failed: 0, completed: 0, removed: 0 };
+    const byProduct = [];
+    for (const product of runnable) {
+      const r = await runProduct({ product, pc, phase, pushInfo, unsubSet, baseUrl, notifyUrl, cap });
+      for (const k of Object.keys(total)) total[k] += r[k] || 0;
+      byProduct.push({ product, ...r });
     }
-
-    await Promise.all(pendingInserts);
-    await Promise.all(poolUpdates.map(u => {
-      const { id, ...patch } = u;
-      return sb.from('email_automation_pool').update(patch).eq('id', id);
-    }));
-    if (sendLogs.some(l => l.status === 'sent')) {
-      await Promise.all(sendLogs.filter(l => l.status === 'sent').map(l =>
-        sb.rpc('bump_email_contact_stats', { p_email: l.email, p_sent: 1 }).then(() => {}).catch(() => {})
-      ));
-    }
-
-    if (phase !== 'push') await sb.from('email_automation_state').update({ last_run_at: new Date().toISOString() }).eq('id', 'default');
 
     return res.status(200).json({
-      success: true, phase, sync, due: due.length, sent, failed, completed: toComplete.length, removed: toRemove.length,
+      success: true, phase, sync, ...total,
       auto_removed: autoRemoved.removed, auto_removed_sample: autoRemoved.sample,
       paid_removed: paidRemoved.removed, paid_removed_skipped: paidRemoved.skipped || null,
-      capped: remaining <= 0 && due.length > sent,
-      ...(pushInfo ? { push: { requested: pushEmails.length, activated: pushInfo.activated.length, rejected: pushInfo.rejected, waiting: Math.max(0, pushInfo.activated.length - due.length) } } : {}),
+      capped: cap.remaining <= 0 && total.due > total.sent,
+      by_product: byProduct,
+      ...(pushInfo ? { push: { requested: pushEmails.length, activated: pushInfo.activated.length, rejected: pushInfo.rejected, waiting: Math.max(0, pushInfo.activated.length - total.due) } } : {}),
     });
   } catch (e) {
     return res.status(500).json({ error: e.message });
