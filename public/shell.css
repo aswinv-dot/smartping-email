@@ -102,3 +102,13 @@ body{background:var(--shell-bg)}
   .shell-topbar{display:flex}
   .app-main,.shell-sidebar.collapsed ~ .app-main{margin-left:0}
 }
+
+/* Global product selector (Email x SmartPing pages) */
+.shell-product{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 24px;background:#fff;border-bottom:1px solid #dde6f5;box-shadow:0 1px 4px rgba(0,33,92,.06)}
+.shell-product label{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5a7ab5}
+.shell-product select{border:1.5px solid #dde6f5;border-radius:6px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;color:#00215C;background:#fff;min-width:210px;outline:none}
+.shell-product select:focus{border-color:#255CC1}
+.shell-product-note{font-size:12px;color:#5a7ab5}
+.shell-product-note.warn{color:#b07d00;font-weight:600}
+[data-theme="dark"] .shell-product{background:#10203d;border-bottom-color:#233a63}
+[data-theme="dark"] .shell-product select{background:#0b1730;color:#e6eefc;border-color:#233a63}

@@ -383,9 +383,12 @@ async function runNow(){
 }
 
 // ── ANALYTICS ────────────────────────────────────────────────
+const ttProd = () => { try { return localStorage.getItem('tt-product') || ''; } catch (e) { return ''; } };
+const ttq = (sep) => { const p = ttProd(); return p ? sep + 'product=' + encodeURIComponent(p) : ''; };
+window.TTProductChanged = () => { loadAnalytics(); loadPool(); loadConversion(); loadDaily(); };
 async function loadAnalytics(){
   try{
-    const r = await fetch(ANALYTICS_API); const d = await r.json();
+    const r = await fetch(ANALYTICS_API + ttq('?')); const d = await r.json();
     if(d.error) throw new Error(d.error);
     const rows = d.steps||[];
     document.getElementById('analytics-tbody').innerHTML = rows.length ? rows.map(s=>`
@@ -417,7 +420,7 @@ const dash = (a, b) => [a, b].filter(Boolean).join(' / ') || '—';
 
 async function loadPool(){
   try{
-    const r = await fetch(POOL_API); const d = await r.json();
+    const r = await fetch(POOL_API + ttq('?')); const d = await r.json();
     poolData = d.pool || [];
     const c = d.counts || {};
     document.getElementById('pool-count').textContent = `${c.active||0} active · ${c.completed||0} completed · ${c.removed||0} removed · ${d.total} total`;
@@ -491,7 +494,7 @@ async function removeFromPool(email){
 
 async function loadConversion(){
   try{
-    const r = await fetch('/api/email/automation/conversion'); const d = await r.json();
+    const r = await fetch('/api/email/automation/conversion' + ttq('?')); const d = await r.json();
     if(d.error) throw new Error(d.error);
     const c = d.counts||{};
     const set = (id,v)=>{ document.getElementById(id).textContent = v; };
@@ -604,7 +607,7 @@ async function loadDaily(){
   const el = document.getElementById('daily-date'); if(!el.value) el.value = dailyYesterday();
   const tb = document.getElementById('daily-tbody'); tb.innerHTML = '<tr><td colspan="7"><div class="empty-box">Loading...</div></td></tr>';
   try{
-    const r = await fetch('/api/email/automation/daily?date=' + encodeURIComponent(el.value)); const d = await r.json();
+    const r = await fetch('/api/email/automation/daily?date=' + encodeURIComponent(el.value) + ttq('&')); const d = await r.json();
     if(d.error) throw new Error(d.error);
     const rows = d.rows || [];
     tb.innerHTML = rows.length

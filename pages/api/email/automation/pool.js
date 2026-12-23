@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { productParam, productEmailSet } from '../../../../lib/productFilter';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -29,12 +30,16 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const { status } = req.query;
-      const data = await readAll(() => {
+      const prod = productParam(req.query.product);
+      const ps = prod ? await productEmailSet(sb, prod) : null;
+      const dataAll = await readAll(() => {
         let q = sb.from('email_automation_pool').select('*')
           .order('added_at', { ascending: true }).order('id', { ascending: true });
         if (status) q = q.eq('status', status);
         return q;
       });
+
+      const data = ps ? dataAll.filter(r => ps.has(String(r.email || '').toLowerCase())) : dataAll;
 
       // Latest automation send per email.
       const sends = await readAll(() => sb.from('email_sends')

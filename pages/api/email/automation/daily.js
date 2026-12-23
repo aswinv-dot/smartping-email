@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { productParam, productEmailSet } from '../../../../lib/productFilter';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -31,6 +32,8 @@ const istDate = (ms) => new Date(ms + IST_OFFSET_MS).toISOString().slice(0, 10);
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   try {
+    const prod = productParam(req.query?.product);
+    const ps = prod ? await productEmailSet(sb, prod) : null;
     const date = String(req.query?.date || istDate(Date.now() - 86400000));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00+05:30`).getTime())) {
       return res.status(400).json({ error: 'date must look like 2026-12-07' });
@@ -50,6 +53,7 @@ export default async function handler(req, res) {
     // One row per person per step: the latest attempt that day (a retry after a failed send counts once).
     const latest = new Map();
     for (const s of sends) {
+      if (ps && !ps.has(String(s.email || '').toLowerCase())) continue;
       const key = `${String(s.email || '').toLowerCase()}|${s.automation_step}`;
       const prev = latest.get(key);
       if (!prev || String(s.sent_at || '') >= String(prev.sent_at || '')) latest.set(key, s);

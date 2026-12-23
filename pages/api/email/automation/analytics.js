@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { productParam, productEmailSet } from '../../../../lib/productFilter';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -55,6 +56,8 @@ async function fetchApplied() {
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   try {
+    const prod = productParam(req.query?.product);
+    const ps = prod ? await productEmailSet(sb, prod) : null; // null = no product chosen / not connected = no filter
     const { data: sequence, error: seqErr } = await sb
       .from('email_automation_sequence')
       .select('step_number, draft_id, delay_days, email_drafts(subject)')
@@ -68,7 +71,7 @@ export default async function handler(req, res) {
     for (;;) {
       const { data, error } = await sb
         .from('email_sends')
-        .select('automation_step, draft_id, status, delivered_at, opened_at, clicked_at')
+        .select('email, automation_step, draft_id, status, delivered_at, opened_at, clicked_at')
         .eq('source', 'automation')
         .order('id', { ascending: true })
         .range(from, from + PAGE - 1);
@@ -99,6 +102,7 @@ export default async function handler(req, res) {
     for (const s of sends) {
       const step = s.automation_step;
       if (!step) continue;
+      if (ps && !ps.has(String(s.email || '').toLowerCase())) continue;
       const bucket = getBucket(step, s.draft_id).b;
       bucket.sent++;
       if (s.status === 'failed') bucket.failed++;
@@ -148,7 +152,7 @@ export default async function handler(req, res) {
     steps.sort((a, b) => a.step_number - b.step_number || a._order - b._order);
     steps.forEach(s => { delete s._order; });
 
-    const applied = await fetchApplied();
+    const applied = ps ? null : await fetchApplied(); // the Applied card is not split by product
     const appliedTotals = applied
       ? { applied: applied.total, applied_new: applied.totalNew }
       : { applied: null, applied_new: null };

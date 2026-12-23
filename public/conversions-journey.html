@@ -72,10 +72,9 @@ tr.tot td{font-weight:700;background:#f7faff}
       <div><label>Joined the drip</label><input type="date" id="f-from"/><input type="date" id="f-to"/></div>
       <div id="coh-filters" style="display:none;gap:12px;align-items:flex-end;flex-wrap:wrap">
         <div><label for="f-month">Webinar attended month</label><select id="f-month"><option value="">All months</option></select></div>
-        <div><label for="f-program">Program</label><select id="f-program"><option value="">All programs</option></select></div>
       </div>
     </div>
-    <div class="hint">The date filter and the cohort filters apply to the funnel and the paid leads list. The cohort table below uses the cohort filters only. Use ✕ to clear the date.</div>
+    <div class="hint">The date and month filters, and the Product selector at the top of the page, apply to the funnel and the paid leads list. The cohort table uses the month and Product only. Use ✕ to clear the date.</div>
   </div>
 
   <div class="card" id="coh-card" style="display:none">
@@ -120,7 +119,9 @@ const fmt = (iso, dateOnly) => {
   return date + ' ' + d.toLocaleTimeString('en-GB', {timeZone:'Asia/Kolkata', hour:'2-digit', minute:'2-digit', hour12:false});
 };
 const $ = id => document.getElementById(id);
-const cq = () => { const p = new URLSearchParams(); if ($('f-month').value) p.set('month', $('f-month').value); if ($('f-program').value) p.set('program', $('f-program').value); return p; };
+const ttProd = () => { try { return localStorage.getItem('tt-product') || ''; } catch (e) { return ''; } };
+const cq = () => { const p = new URLSearchParams(); if ($('f-month').value) p.set('month', $('f-month').value); if (ttProd()) p.set('product', ttProd()); return p; };
+window.TTProductChanged = () => { loadFunnel(); loadPaid(); loadCohorts(); };
 const qs = () => { const p = cq(); if ($('f-from').value) p.set('from', $('f-from').value); if ($('f-to').value) p.set('to', $('f-to').value); return p; };
 async function get(params) {
   const r = await fetch(API + '?' + params.toString(), { credentials: 'same-origin' });
@@ -178,7 +179,6 @@ async function loadCohorts() {
     if (!d.enabled) { $('coh-filters').style.display = 'none'; $('coh-card').style.display = 'none'; return; }
     if (!cohortsReady) {
       $('f-month').innerHTML = '<option value="">All months</option>' + d.months.map(m => `<option value="${esc(m)}">${esc(monthName(m))}</option>`).join('');
-      $('f-program').innerHTML = '<option value="">All programs</option>' + d.programs.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
       $('coh-filters').style.display = 'flex'; $('coh-card').style.display = ''; cohortsReady = true;
     }
     const pc = (n, t) => t > 0 ? (Math.round(n / t * 1000) / 10) + '%' : '–';
@@ -236,7 +236,7 @@ TTDatePicker.range($('f-from'), $('f-to'), { emptyLabel: 'All leads' });
 $('f-to').addEventListener('change', () => { loadFunnel(); loadPaid(); });
 $('q-go').onclick = () => { const q = $('q').value.trim(); if (q) showLead({ q }); };
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') $('q-go').click(); });
-['f-month', 'f-program'].forEach(id => $(id).addEventListener('change', () => { loadFunnel(); loadPaid(); loadCohorts(); }));
+$('f-month').addEventListener('change', () => { loadFunnel(); loadPaid(); loadCohorts(); });
 loadFunnel(); loadPaid(); loadCohorts();
 </script>
 </body>

@@ -132,6 +132,40 @@
       <div class="shell-topbar-title">${pageTitle()}</div>
       <button class="shell-theme-btn" id="shell-theme-btn">🌙</button>`;
 
+
+    // Global product selector for the Email x SmartPing pages. The choice is
+    // remembered (localStorage 'tt-product'); pages read it when they fetch data
+    // and define window.TTProductChanged() to reload when it changes.
+    const EMAIL_PATHS = ['/home.html', '/email-automation.html', '/compose.html', '/analytics.html', '/conversions-journey.html', '/contacts.html'];
+    const FOLLOWS = ['/email-automation.html', '/conversions-journey.html']; // pages whose numbers follow the product
+    if (EMAIL_PATHS.includes(window.location.pathname)) {
+      const PRODUCTS = ['Opportunity Card', 'Nurses & Physiotherapists', 'Canada PR', 'Australia PR'];
+      let cur = getPref('tt-product', '');
+      if (cur && !PRODUCTS.includes(cur)) cur = '';
+      let connected = null;
+      const bar = document.createElement('div');
+      bar.className = 'shell-product';
+      bar.innerHTML = '<label for="shell-product-sel">Product</label><select id="shell-product-sel"><option value="">All products</option>' +
+        PRODUCTS.map(x => `<option value="${x.replace(/&/g, '&amp;')}">${x.replace(/&/g, '&amp;')}</option>`).join('') +
+        '</select><span class="shell-product-note" id="shell-product-note"></span>';
+      wrapper.insertBefore(bar, wrapper.firstChild);
+      const sel = bar.querySelector('#shell-product-sel'), note = bar.querySelector('#shell-product-note');
+      sel.value = cur;
+      const renderNote = () => {
+        if (!cur) { note.textContent = ''; note.className = 'shell-product-note'; return; }
+        if (!FOLLOWS.includes(window.location.pathname)) { note.textContent = "This page isn't split by product."; note.className = 'shell-product-note warn'; return; }
+        if (connected === false) { note.textContent = "Product data isn't connected yet, so these numbers are not filtered."; note.className = 'shell-product-note warn'; return; }
+        note.textContent = connected ? `Showing ${cur} only.` : ''; note.className = 'shell-product-note';
+      };
+      fetch('/api/email/automation/product-status', { credentials: 'same-origin' })
+        .then(r => r.json()).then(d => { connected = !!d.enabled; renderNote(); }).catch(() => {});
+      sel.addEventListener('change', () => {
+        cur = sel.value; setPref('tt-product', cur); renderNote();
+        if (typeof window.TTProductChanged === 'function') window.TTProductChanged(cur);
+      });
+      renderNote();
+    }
+
     document.body.appendChild(sidebar);
     document.body.appendChild(overlay);
     document.body.appendChild(topbar);

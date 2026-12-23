@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { productParam, productEmailSet } from '../../../../lib/productFilter';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -40,7 +41,9 @@ async function readPool() {
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   try {
-    const [pool, pr] = await Promise.all([
+    const prod = productParam(req.query?.product);
+    const ps = prod ? await productEmailSet(sb, prod) : null;
+    const [poolAll, pr] = await Promise.all([
       readPool(),
       fetch(PAYMENTS_URL, { headers: { 'Accept-Encoding': 'identity' } }),
     ]);
@@ -49,6 +52,7 @@ export default async function handler(req, res) {
     const pay = new Map();
     for (const r of payRows || []) if (r.lead_id != null) pay.set(String(r.lead_id), r);
 
+    const pool = ps ? poolAll.filter(p => ps.has(String(p.email || '').toLowerCase())) : poolAll;
     const counts = { original: pool.length, removed: 0, completed: 0, active_not_converted: 0, converted: 0, paid_before_entry: 0, no_lead_id: 0 };
     const tat = [], toPay = [], byStatus = new Map();
     let revenue = 0;

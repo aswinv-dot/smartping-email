@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { verifySession } from '../../../../lib/crmSession';
+import { PROGRAMS, digits, istDayKey, dayStartMs, DAY_MS, parseCardTime, loadCohortRows, productParam } from '../../../../lib/productFilter';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -17,16 +18,8 @@ const sb = createClient(
 // Attended date/time: the same webinar card the drip syncs from.
 const PAYMENTS_URL = 'https://metabase.terratern.com/api/public/card/b139af14-a821-472d-8e20-32397def7818/query/json';
 const WEBINAR_URL = 'https://metabase.terratern.com/api/public/card/d14792bd-69e5-4d64-b693-1f70153724d0/query/json';
-const IST_MS = 330 * 60000;
-const DAY_MS = 86400000;
 
-// Cohorts = month of the webinar ATTENDED date x program (webinar title contains
-// opportunity / health / canad / australia). They come from a separate public
-// Metabase card (SQL in cohort_card.sql) whose link is set in Vercel as
-// METABASE_COHORT_URL. Without it, cohort filters are simply off.
-// Card columns: lead_id, program, month (YYYY-MM), attended_date, first_payment_at.
-const PROGRAMS = ['Opportunity Card', 'Nurses & Physiotherapists', 'Canada PR', 'Australia PR'];
-let cohortCache = { at: 0, rows: null };
+// Cohorts = month of the webinar ATTENDED date x program (see lib/productFilter.js).
 
 // This page lists names, emails and payments, so the API checks the CRM login
 // cookie itself (the middleware leaves /api/* open for the cron worker).
@@ -39,28 +32,6 @@ async function signedIn(req) {
   return !!(user && pass && v === Buffer.from(`${user}:${pass}`).toString('base64'));
 }
 
-const digits = (v) => String(v == null ? '' : v).replace(/\D/g, '');
-const istDayKey = (ms) => new Date(ms + IST_MS).toISOString().slice(0, 10);
-const dayStartMs = (key) => Date.parse(`${key}T00:00:00+05:30`);
-
-// Metabase times arrive as ISO with offset, naive "YYYY-MM-DD HH:MM[:SS]" (read as IST),
-// date-only, or "November 22, 2026, 6:18 PM". Returns { ms, dateOnly } or null.
-function parseCardTime(v) {
-  if (v == null || v === '') return null;
-  const s = String(v).trim();
-  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}.*([zZ]|[+-]\d{2}:?\d{2})$/.test(s)) {
-    const ms = Date.parse(s.replace(' ', 'T'));
-    return isNaN(ms) ? null : { ms, dateOnly: false };
-  }
-  let m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
-  if (m) return { ms: Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4] || '00'}+05:30`), dateOnly: false };
-  m = /^(\d{4}-\d{2}-\d{2})$/.exec(s);
-  if (m) return { ms: dayStartMs(m[1]), dateOnly: true };
-  const hasTime = /\d{1,2}:\d{2}/.test(s);
-  const ms = Date.parse(`${s} GMT+0530`);
-  if (isNaN(ms)) return null;
-  return { ms, dateOnly: !hasTime };
-}
 
 async function fetchAll(build) {
   let all = [], from = 0;
@@ -92,30 +63,6 @@ async function loadPayments() {
 
 // Payment with no time of day is placed at the END of that IST day.
 const paidMs = (p) => (p.dateOnly ? p.ms + DAY_MS - 1000 : p.ms);
-
-async function loadCohortRows() {
-  const url = process.env.METABASE_COHORT_URL;
-  if (!url) return null;
-  if (cohortCache.rows && Date.now() - cohortCache.at < 5 * 60000) return cohortCache.rows;
-  const r = await fetch(url, { headers: { 'Accept-Encoding': 'identity' } });
-  if (!r.ok) throw new Error(`Cohort card HTTP ${r.status}`);
-  const raw = await r.json();
-  if (!Array.isArray(raw)) throw new Error('Cohort card returned an unexpected response');
-  const rows = [];
-  for (const x of raw) {
-    const id = digits(x.lead_id);
-    const program = String(x.program || '').trim();
-    if (!id || !PROGRAMS.includes(program)) continue;
-    const at = parseCardTime(x.attended_date);
-    if (!at) continue;
-    const attKey = istDayKey(at.ms);
-    const pay = parseCardTime(x.first_payment_at);
-    const month = /^\d{4}-\d{2}/.test(String(x.month || '')) ? String(x.month).slice(0, 7) : attKey.slice(0, 7);
-    rows.push({ id, program, month, attKey, paid: !!(pay && istDayKey(pay.ms) >= attKey) });
-  }
-  cohortCache = { at: Date.now(), rows };
-  return rows;
-}
 
 // Lead ids (digits) in the chosen cohort; null = no cohort filter.
 function cohortLeadSet(rows, month, program) {
@@ -382,7 +329,7 @@ export default async function handler(req, res) {
     const okDay = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
     const from = okDay(req.query.from), to = okDay(req.query.to);
     const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : null;
-    const program = PROGRAMS.includes(String(req.query.program || '')) ? String(req.query.program) : null;
+    const program = productParam(req.query.product || req.query.program);
     if (mode === 'cohorts') return res.status(200).json({ success: true, ...(await cohortsMode(month, program)) });
     if (mode === 'funnel' || mode === 'paid') {
       let cset = null;
