@@ -54,6 +54,10 @@ tr.click{cursor:pointer}tr.click:hover td{background:#f7faff}
 .p-ok{background:#e0f5ea;color:var(--green)}.p-no{background:#eef2f9;color:var(--muted2)}.p-click{background:#e2ecff;color:var(--blue)}.p-bad{background:#fdecea;color:var(--red)}
 .sum{background:#f0f5ff;border:1px solid var(--border);border-radius:6px;padding:12px 14px;font-size:13px;line-height:1.6;margin-bottom:14px}
 .match{padding:10px 8px;border-bottom:1px solid #f0f4fb;cursor:pointer;font-size:13px}.match:hover{background:#f7faff}
+select{border:1.5px solid var(--border);border-radius:6px;padding:9px 12px;font-family:var(--font);font-size:13px;color:var(--text);background:#fff;outline:none;min-width:190px}
+select:focus{border-color:var(--blue)}
+tr.tot td{font-weight:700;background:#f7faff}
+.num{text-align:right;white-space:nowrap}
 @media(max-width:800px){.fun-row{grid-template-columns:1fr}.wrap{padding:16px}}
 </style>
 </head>
@@ -63,11 +67,21 @@ tr.click{cursor:pointer}tr.click:hover td{background:#f7faff}
   <div class="lead">How leads move through the drip, and what happened to each one before they paid. All times are IST.</div>
 
   <div class="card">
-    <div class="sec">Filter by the date leads joined the drip</div>
+    <div class="sec">Filters</div>
     <div class="row">
       <div><label>Joined the drip</label><input type="date" id="f-from"/><input type="date" id="f-to"/></div>
+      <div id="coh-filters" style="display:none;gap:12px;align-items:flex-end;flex-wrap:wrap">
+        <div><label for="f-month">Webinar attended month</label><select id="f-month"><option value="">All months</option></select></div>
+        <div><label for="f-program">Program</label><select id="f-program"><option value="">All programs</option></select></div>
+      </div>
     </div>
-    <div class="hint">Applies to the funnel and the paid leads list. “All leads” = everyone in the drip. Use ✕ to clear.</div>
+    <div class="hint">The date filter and the cohort filters apply to the funnel and the paid leads list. The cohort table below uses the cohort filters only. Use ✕ to clear the date.</div>
+  </div>
+
+  <div class="card" id="coh-card" style="display:none">
+    <div class="sec">Cohorts — webinar attended month × program</div>
+    <div id="coh-wrap">Loading…</div>
+    <div class="hint">Attended and Paid come from the CRM for every webinar attendee. In drip, Opened and Clicked count only those attendees who are in the email drip. Paid = first payment on or after the day they attended. Conversion = Paid ÷ Attended.</div>
   </div>
 
   <div class="card">
@@ -106,7 +120,8 @@ const fmt = (iso, dateOnly) => {
   return date + ' ' + d.toLocaleTimeString('en-GB', {timeZone:'Asia/Kolkata', hour:'2-digit', minute:'2-digit', hour12:false});
 };
 const $ = id => document.getElementById(id);
-const qs = () => { const p = new URLSearchParams(); if ($('f-from').value) p.set('from', $('f-from').value); if ($('f-to').value) p.set('to', $('f-to').value); return p; };
+const cq = () => { const p = new URLSearchParams(); if ($('f-month').value) p.set('month', $('f-month').value); if ($('f-program').value) p.set('program', $('f-program').value); return p; };
+const qs = () => { const p = cq(); if ($('f-from').value) p.set('from', $('f-from').value); if ($('f-to').value) p.set('to', $('f-to').value); return p; };
 async function get(params) {
   const r = await fetch(API + '?' + params.toString(), { credentials: 'same-origin' });
   const d = await r.json().catch(() => ({}));
@@ -151,6 +166,27 @@ async function loadPaid() {
         <td>${l.emails_after}</td></tr>`).join('') + '</tbody></table>';
     $('paid-wrap').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { showLead({ id: tr.dataset.id }); $('journey').scrollIntoView({ behavior: 'smooth' }); });
   } catch (e) { $('paid-wrap').innerHTML = `<div class="err">Could not load paid leads: ${esc(e.message)}</div>`; }
+}
+
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const monthName = m => { const [y, mm] = String(m).split('-'); return MON[Number(mm) - 1] + ' ' + y; };
+let cohortsReady = false;
+async function loadCohorts() {
+  try {
+    const cp = cq(); cp.set('mode', 'cohorts');
+    const d = await get(cp);
+    if (!d.enabled) { $('coh-filters').style.display = 'none'; $('coh-card').style.display = 'none'; return; }
+    if (!cohortsReady) {
+      $('f-month').innerHTML = '<option value="">All months</option>' + d.months.map(m => `<option value="${esc(m)}">${esc(monthName(m))}</option>`).join('');
+      $('f-program').innerHTML = '<option value="">All programs</option>' + d.programs.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+      $('coh-filters').style.display = 'flex'; $('coh-card').style.display = ''; cohortsReady = true;
+    }
+    const pc = (n, t) => t > 0 ? (Math.round(n / t * 1000) / 10) + '%' : '–';
+    const tr = g => `<tr><td><b>${esc(monthName(g.month))}</b> · ${esc(g.program)}</td><td class="num">${g.attended}</td><td class="num">${g.in_drip}</td><td class="num">${g.opened}</td><td class="num">${g.clicked}</td><td class="num">${g.paid}</td><td class="num"><b>${pc(g.paid, g.attended)}</b></td></tr>`;
+    $('coh-wrap').innerHTML = d.rows.length
+      ? `<table><thead><tr><th>Cohort</th><th class="num">Attended</th><th class="num">In drip</th><th class="num">Opened</th><th class="num">Clicked</th><th class="num">Paid</th><th class="num">Conversion</th></tr></thead><tbody>${d.rows.map(tr).join('')}<tr class="tot"><td>All rows shown</td><td class="num">${d.totals.attended}</td><td class="num">${d.totals.in_drip}</td><td class="num">${d.totals.opened}</td><td class="num">${d.totals.clicked}</td><td class="num">${d.totals.paid}</td><td class="num">${pc(d.totals.paid, d.totals.attended)}</td></tr></tbody></table>`
+      : '<div class="hint">No attendees in this cohort.</div>';
+  } catch (e) { $('coh-card').style.display = ''; $('coh-wrap').innerHTML = `<div class="err">Could not load cohorts: ${esc(e.message)}</div>`; }
 }
 
 function pills(e) {
@@ -200,7 +236,8 @@ TTDatePicker.range($('f-from'), $('f-to'), { emptyLabel: 'All leads' });
 $('f-to').addEventListener('change', () => { loadFunnel(); loadPaid(); });
 $('q-go').onclick = () => { const q = $('q').value.trim(); if (q) showLead({ q }); };
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') $('q-go').click(); });
-loadFunnel(); loadPaid();
+['f-month', 'f-program'].forEach(id => $(id).addEventListener('change', () => { loadFunnel(); loadPaid(); loadCohorts(); }));
+loadFunnel(); loadPaid(); loadCohorts();
 </script>
 </body>
 </html>

@@ -9,6 +9,8 @@ const sb = createClient(
 // Conversions Journey (read-only — nothing is written anywhere).
 //   GET ?mode=funnel[&from=YYYY-MM-DD&to=YYYY-MM-DD]  drip funnel, optionally for leads that joined in that range
 //   GET ?mode=paid[&from&to]                          leads who paid, with a short summary each
+//   GET ?mode=cohorts[&month=YYYY-MM&program=...]    cohort table (month of webinar attended x program)
+//   (funnel and paid also accept &month= and &program= to show only that cohort)
 //   GET ?mode=lead&q=<email | lead id | name>         search; one match returns the full journey
 //   GET ?mode=lead&id=<pool id>                       the full journey of one lead
 // Payment data: the same payments card the conversion report uses.
@@ -17,6 +19,14 @@ const PAYMENTS_URL = 'https://metabase.terratern.com/api/public/card/b139af14-a8
 const WEBINAR_URL = 'https://metabase.terratern.com/api/public/card/d14792bd-69e5-4d64-b693-1f70153724d0/query/json';
 const IST_MS = 330 * 60000;
 const DAY_MS = 86400000;
+
+// Cohorts = month of the webinar ATTENDED date x program (webinar title contains
+// opportunity / health / canad / australia). They come from a separate public
+// Metabase card (SQL in cohort_card.sql) whose link is set in Vercel as
+// METABASE_COHORT_URL. Without it, cohort filters are simply off.
+// Card columns: lead_id, program, month (YYYY-MM), attended_date, first_payment_at.
+const PROGRAMS = ['Opportunity Card', 'Nurses & Physiotherapists', 'Canada PR', 'Australia PR'];
+let cohortCache = { at: 0, rows: null };
 
 // This page lists names, emails and payments, so the API checks the CRM login
 // cookie itself (the middleware leaves /api/* open for the cron worker).
@@ -82,6 +92,39 @@ async function loadPayments() {
 
 // Payment with no time of day is placed at the END of that IST day.
 const paidMs = (p) => (p.dateOnly ? p.ms + DAY_MS - 1000 : p.ms);
+
+async function loadCohortRows() {
+  const url = process.env.METABASE_COHORT_URL;
+  if (!url) return null;
+  if (cohortCache.rows && Date.now() - cohortCache.at < 5 * 60000) return cohortCache.rows;
+  const r = await fetch(url, { headers: { 'Accept-Encoding': 'identity' } });
+  if (!r.ok) throw new Error(`Cohort card HTTP ${r.status}`);
+  const raw = await r.json();
+  if (!Array.isArray(raw)) throw new Error('Cohort card returned an unexpected response');
+  const rows = [];
+  for (const x of raw) {
+    const id = digits(x.lead_id);
+    const program = String(x.program || '').trim();
+    if (!id || !PROGRAMS.includes(program)) continue;
+    const at = parseCardTime(x.attended_date);
+    if (!at) continue;
+    const attKey = istDayKey(at.ms);
+    const pay = parseCardTime(x.first_payment_at);
+    const month = /^\d{4}-\d{2}/.test(String(x.month || '')) ? String(x.month).slice(0, 7) : attKey.slice(0, 7);
+    rows.push({ id, program, month, attKey, paid: !!(pay && istDayKey(pay.ms) >= attKey) });
+  }
+  cohortCache = { at: Date.now(), rows };
+  return rows;
+}
+
+// Lead ids (digits) in the chosen cohort; null = no cohort filter.
+function cohortLeadSet(rows, month, program) {
+  if (!rows || (!month && !program)) return null;
+  const set = new Set();
+  for (const r of rows) if ((!month || r.month === month) && (!program || r.program === program)) set.add(r.id);
+  return set;
+}
+const inCohort = (set, p) => !set || (p.lead_id && set.has(digits(p.lead_id)));
 
 async function loadAttended() {
   try {
@@ -154,13 +197,13 @@ function inRange(addedAt, from, to) {
   return (!from || d >= from) && (!to || d <= to);
 }
 
-async function funnel(from, to) {
+async function funnel(from, to, cset) {
   const [poolAll, payMap, sendRows] = await Promise.all([
     fetchAll(() => sb.from('email_automation_pool').select('id,email,lead_id,status,added_at,removed_reason').order('id', { ascending: true })),
     loadPayments(),
     readSends((q) => q.order('id', { ascending: true })),
   ]);
-  const pool = poolAll.filter(p => inRange(p.added_at, from, to));
+  const pool = poolAll.filter(p => inRange(p.added_at, from, to) && inCohort(cset, p));
   const sendsBy = new Map();
   for (const r of sendRows) {
     const k = String(r.email || '').toLowerCase();
@@ -203,12 +246,12 @@ async function funnel(from, to) {
   };
 }
 
-async function paidList(from, to) {
+async function paidList(from, to, cset) {
   const [poolAll, payMap, attendedMap, versions] = await Promise.all([
     fetchAll(() => sb.from('email_automation_pool').select('id,email,fullname,lead_id,status,added_at,removed_reason').order('id', { ascending: true })),
     loadPayments(), loadAttended(), loadVersions(),
   ]);
-  const paidPool = poolAll.filter(p => inRange(p.added_at, from, to) && p.lead_id && payMap.has(digits(p.lead_id)));
+  const paidPool = poolAll.filter(p => inRange(p.added_at, from, to) && inCohort(cset, p) && p.lead_id && payMap.has(digits(p.lead_id)));
   const out = [];
   const rows = paidPool.length ? await readSends((q) => q.order('id', { ascending: true })) : [];
   const by = new Map();
@@ -227,6 +270,46 @@ async function paidList(from, to) {
   }
   out.sort((a, b) => String(b.paid.t).localeCompare(String(a.paid.t)));
   return { count: out.length, leads: out.slice(0, 400) };
+}
+
+async function cohortsMode(month, program) {
+  const rows = await loadCohortRows();
+  if (!rows) return { enabled: false };
+  const months = [...new Set(rows.map(r => r.month))].sort().reverse();
+  const programs = PROGRAMS.filter(p => rows.some(r => r.program === p));
+  const [poolAll, sendRows] = await Promise.all([
+    fetchAll(() => sb.from('email_automation_pool').select('id,email,lead_id').order('id', { ascending: true })),
+    readSends((q) => q.order('id', { ascending: true })),
+  ]);
+  const flags = new Map();
+  for (const r of sendRows) {
+    const k = String(r.email || '').toLowerCase();
+    const f = flags.get(k) || { opened: false, clicked: false };
+    if (r.opened_at) f.opened = true;
+    if (r.clicked_at) f.clicked = true;
+    flags.set(k, f);
+  }
+  const poolBy = new Map();
+  for (const p of poolAll) if (p.lead_id) poolBy.set(digits(p.lead_id), p);
+  const groups = new Map();
+  for (const r of rows) {
+    if ((month && r.month !== month) || (program && r.program !== program)) continue;
+    const k = `${r.month}|${r.program}`;
+    const g = groups.get(k) || { month: r.month, program: r.program, attended: 0, in_drip: 0, opened: 0, clicked: 0, paid: 0 };
+    g.attended++;
+    if (r.paid) g.paid++;
+    const p = poolBy.get(r.id);
+    if (p) {
+      g.in_drip++;
+      const f = flags.get(String(p.email).toLowerCase());
+      if (f && f.opened) g.opened++;
+      if (f && f.clicked) g.clicked++;
+    }
+    groups.set(k, g);
+  }
+  const out = [...groups.values()].sort((a, b) => b.month.localeCompare(a.month) || PROGRAMS.indexOf(a.program) - PROGRAMS.indexOf(b.program));
+  const totals = out.reduce((t, g) => { for (const k of ['attended', 'in_drip', 'opened', 'clicked', 'paid']) t[k] += g[k]; return t; }, { attended: 0, in_drip: 0, opened: 0, clicked: 0, paid: 0 });
+  return { enabled: true, months, programs, rows: out, totals };
 }
 
 async function findPool(q, id) {
@@ -298,8 +381,15 @@ export default async function handler(req, res) {
     const { mode = 'funnel', q, id } = req.query;
     const okDay = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
     const from = okDay(req.query.from), to = okDay(req.query.to);
-    if (mode === 'funnel') return res.status(200).json({ success: true, ...(await funnel(from, to)) });
-    if (mode === 'paid') return res.status(200).json({ success: true, ...(await paidList(from, to)) });
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : null;
+    const program = PROGRAMS.includes(String(req.query.program || '')) ? String(req.query.program) : null;
+    if (mode === 'cohorts') return res.status(200).json({ success: true, ...(await cohortsMode(month, program)) });
+    if (mode === 'funnel' || mode === 'paid') {
+      let cset = null;
+      if (month || program) cset = cohortLeadSet(await loadCohortRows(), month, program);
+      if (mode === 'funnel') return res.status(200).json({ success: true, ...(await funnel(from, to, cset)) });
+      return res.status(200).json({ success: true, ...(await paidList(from, to, cset)) });
+    }
     if (mode === 'lead') {
       const found = await findPool(q, id);
       if (!found.length) return res.status(200).json({ success: true, matches: [] });
