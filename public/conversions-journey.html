@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Conversions Journey — TerraTern</title>
+<link rel="icon" type="image/png" href="https://terratern.com/images/favicon.png"/>
+<link rel="stylesheet" href="/shell.css"/>
+<script src="/shell.js" defer></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#00215C;--blue:#255CC1;--sky:#9acbfd;--bg:#f4f7fc;--surface:#fff;--border:#dde6f5;--text:#00215C;--muted:#5a7ab5;--muted2:#8aa4cc;--green:#1a9e5c;--red:#e03e3e;--amber:#b07d00;--font:'Inter',system-ui,sans-serif;--radius:8px;--shadow:0 1px 4px rgba(0,33,92,.08)}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;padding-bottom:80px}
+.wrap{max-width:1200px;margin:0 auto;padding:24px 32px}
+h1{font-size:20px;margin-bottom:4px}
+.lead{font-size:12px;color:var(--muted);margin-bottom:18px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px 24px;margin-bottom:20px}
+.sec{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:14px;font-weight:600}
+.row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+label{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;display:block;margin-bottom:5px}
+input{border:1.5px solid var(--border);border-radius:6px;padding:9px 12px;font-family:var(--font);font-size:13px;color:var(--text);outline:none}
+input:focus{border-color:var(--blue)}
+button.btn{background:var(--blue);color:#fff;border:none;padding:10px 20px;cursor:pointer;font-family:var(--font);font-size:13px;font-weight:600;border-radius:6px}
+button.btn:hover{background:var(--navy)}
+button.ghost{background:transparent;color:var(--blue);border:1.5px solid var(--blue);padding:9px 14px;cursor:pointer;font-family:var(--font);font-size:12px;font-weight:600;border-radius:6px}
+.hint{font-size:11px;color:var(--muted2);margin-top:8px}
+.err{color:var(--red);font-size:12px;font-weight:600;margin-top:8px}
+.fun-row{display:grid;grid-template-columns:150px 1fr 160px;gap:12px;align-items:center;margin-bottom:10px}
+.fun-name{font-size:13px;font-weight:600}
+.bar-bg{background:#eef3fc;border-radius:5px;height:26px;overflow:hidden}
+.bar{background:var(--blue);height:100%;border-radius:5px;min-width:2px}
+.bar.paid{background:var(--green)}
+.fun-num{font-size:12px;color:var(--muted)}
+.fun-num b{color:var(--navy);font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+.tile{background:#f0f5ff;border:1px solid var(--border);border-radius:6px;padding:12px;text-align:center}
+.tile b{display:block;font-size:22px;font-weight:800}
+.tile span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);padding:8px 8px;border-bottom:2px solid var(--border);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid #f0f4fb;vertical-align:top}
+tr.click{cursor:pointer}tr.click:hover td{background:#f7faff}
+.tl{border-left:3px solid var(--border);margin-left:8px;padding-left:18px}
+.ev{position:relative;padding:8px 0 12px}
+.ev::before{content:'';position:absolute;left:-26px;top:12px;width:11px;height:11px;border-radius:50%;background:var(--blue);border:2px solid #fff}
+.ev.attended::before{background:#7a4cc2}.ev.entered::before{background:var(--muted2)}.ev.removed::before{background:var(--red)}
+.ev.paid::before{background:var(--green);width:15px;height:15px;left:-28px}
+.ev.paid{background:#e9f8f0;border-radius:6px;padding-left:10px;margin-left:-10px;border:1px solid #bfe6d0}
+.ev-t{font-size:11px;color:var(--muted);font-weight:600}
+.ev-h{font-size:13px;font-weight:700}
+.ev-d{font-size:12px;color:var(--muted);margin-top:2px}
+.pill{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;margin-right:4px}
+.p-ok{background:#e0f5ea;color:var(--green)}.p-no{background:#eef2f9;color:var(--muted2)}.p-click{background:#e2ecff;color:var(--blue)}.p-bad{background:#fdecea;color:var(--red)}
+.sum{background:#f0f5ff;border:1px solid var(--border);border-radius:6px;padding:12px 14px;font-size:13px;line-height:1.6;margin-bottom:14px}
+.match{padding:10px 8px;border-bottom:1px solid #f0f4fb;cursor:pointer;font-size:13px}.match:hover{background:#f7faff}
+@media(max-width:800px){.fun-row{grid-template-columns:1fr}.wrap{padding:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Conversions Journey</h1>
+  <div class="lead">How leads move through the drip, and what happened to each one before they paid. All times are IST.</div>
+
+  <div class="card">
+    <div class="sec">Filter by the date leads joined the drip</div>
+    <div class="row">
+      <div><label for="f-from">From</label><input type="date" id="f-from"/></div>
+      <div><label for="f-to">To</label><input type="date" id="f-to"/></div>
+      <button class="btn" id="f-apply">Apply</button>
+      <button class="ghost" id="f-reset">All leads</button>
+    </div>
+    <div class="hint">Applies to the funnel and the paid leads list. Empty = everyone in the drip.</div>
+  </div>
+
+  <div class="card">
+    <div class="sec">Drip funnel</div>
+    <div id="funnel">Loading…</div>
+    <div class="tiles" id="paid-tiles"></div>
+    <div class="hint" id="funnel-hint"></div>
+  </div>
+
+  <div class="card">
+    <div class="sec">Find one lead's journey</div>
+    <div class="row">
+      <div style="flex:1;min-width:240px"><label for="q">Email, lead id or name</label><input id="q" style="width:100%" placeholder="e.g. 317216 or priya"/></div>
+      <button class="btn" id="q-go">Show journey</button>
+    </div>
+    <div id="matches"></div>
+    <div id="journey" style="margin-top:16px"></div>
+  </div>
+
+  <div class="card">
+    <div class="sec">Leads who paid <span id="paid-count"></span></div>
+    <div id="paid-wrap">Loading…</div>
+    <div class="hint">Click a row to see that lead's full journey. “Before paying” counts only emails sent before the payment. Payment time is the CRM payment time; if the card only has a date, the payment is placed at the end of that day.</div>
+  </div>
+</div>
+
+<script>
+const API = '/api/email/automation/journey';
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (iso, dateOnly) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const o = {timeZone:'Asia/Kolkata', day:'2-digit', month:'short'};
+  const date = d.toLocaleDateString('en-GB', o);
+  if (dateOnly) return date + ' (date only)';
+  return date + ' ' + d.toLocaleTimeString('en-GB', {timeZone:'Asia/Kolkata', hour:'2-digit', minute:'2-digit', hour12:false});
+};
+const $ = id => document.getElementById(id);
+const qs = () => { const p = new URLSearchParams(); if ($('f-from').value) p.set('from', $('f-from').value); if ($('f-to').value) p.set('to', $('f-to').value); return p; };
+async function get(params) {
+  const r = await fetch(API + '?' + params.toString(), { credentials: 'same-origin' });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+const pct = (n, d) => d > 0 ? (Math.round(n / d * 1000) / 10) + '%' : '–';
+
+async function loadFunnel() {
+  try {
+    const p = qs(); p.set('mode', 'funnel');
+    const d = await get(p), f = d.funnel;
+    const steps = [['Leads in the drip', f.in_pool], ['Got an email', f.emailed], ['Delivered', f.delivered], ['Opened', f.opened], ['Clicked', f.clicked], ['Paid', f.paid]];
+    $('funnel').innerHTML = steps.map(([name, n], i) => `
+      <div class="fun-row"><div class="fun-name">${name}</div>
+        <div class="bar-bg"><div class="bar${name === 'Paid' ? ' paid' : ''}" style="width:${f.in_pool ? Math.max(n / f.in_pool * 100, 0.5) : 0}%"></div></div>
+        <div class="fun-num"><b>${n}</b> · ${pct(n, f.in_pool)} of all${i ? ' · ' + pct(n, steps[i-1][1]) + ' of previous' : ''}</div></div>`).join('');
+    const s = d.status, ps = d.paid_summary;
+    const tile = (n, l) => `<div class="tile"><b>${n}</b><span>${l}</span></div>`;
+    $('paid-tiles').innerHTML = [
+      tile(ps.paid, 'Paid after joining'), tile(ps.opened_before_paying, 'Opened before paying'), tile(ps.never_opened_before_paying, 'Paid without opening'),
+      tile(ps.clicked_before_paying, 'Clicked before paying'), tile(ps.opened_within_48h_before_paying, 'Opened in last 48h before paying'),
+    ].join('');
+    $('funnel-hint').textContent = `Still in the drip: ${s.active} · Finished all steps: ${s.completed} · Removed because paid: ${s.removed_paid} · Removed bounced: ${s.removed_bounced} · Blocked address: ${s.removed_blocked} · Removed other (unsubscribed / by hand): ${s.removed_other}` + (ps.paid_before_entry ? ` · ${ps.paid_before_entry} more had already paid before joining (not counted as paid above).` : '');
+  } catch (e) { $('funnel').innerHTML = `<div class="err">Could not load funnel: ${esc(e.message)}</div>`; $('paid-tiles').innerHTML = ''; }
+}
+
+async function loadPaid() {
+  try {
+    const p = qs(); p.set('mode', 'paid');
+    const d = await get(p);
+    $('paid-count').textContent = '(' + d.count + ')';
+    if (!d.leads.length) { $('paid-wrap').innerHTML = '<div class="hint">No paid leads in this range.</div>'; return; }
+    $('paid-wrap').innerHTML = `<table><thead><tr><th>Lead</th><th>Attended</th><th>Paid</th><th>Emails before</th><th>Opened / clicked before</th><th>Last open before paying</th><th>Last click before paying</th><th>Emails after</th></tr></thead><tbody>` +
+      d.leads.map(l => `<tr class="click" data-id="${esc(l.id)}">
+        <td><b>${esc(l.name || l.email)}</b><br><span style="color:var(--muted2)">${esc(l.lead_id || '')}${l.paid_before_entry ? ' · paid before joining' : ''}</span></td>
+        <td>${l.attended ? esc(fmt(l.attended.t, l.attended.date_only)) : '–'}</td>
+        <td>${esc(fmt(l.paid.t, l.paid.date_only))}</td>
+        <td>${l.emails_before}</td><td>${l.opens_before} / ${l.clicks_before}</td>
+        <td>${l.last_open_step != null ? 'Email ' + l.last_open_step + ' · ' + l.last_open_hours_before + ' h before' : 'none'}</td>
+        <td>${l.last_click_step != null ? 'Email ' + l.last_click_step + ' · ' + l.last_click_hours_before + ' h before' : 'none'}</td>
+        <td>${l.emails_after}</td></tr>`).join('') + '</tbody></table>';
+    $('paid-wrap').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { showLead({ id: tr.dataset.id }); $('journey').scrollIntoView({ behavior: 'smooth' }); });
+  } catch (e) { $('paid-wrap').innerHTML = `<div class="err">Could not load paid leads: ${esc(e.message)}</div>`; }
+}
+
+function pills(e) {
+  if (e.status === 'failed') return '<span class="pill p-bad">failed</span>';
+  return `<span class="pill ${e.delivered ? 'p-ok' : 'p-no'}">${e.delivered ? 'delivered ' + esc(fmt(e.delivered)) : 'not delivered'}</span>` +
+    `<span class="pill ${e.opened ? 'p-ok' : 'p-no'}">${e.opened ? 'opened ' + esc(fmt(e.opened)) : 'not opened'}</span>` +
+    `<span class="pill ${e.clicked ? 'p-click' : 'p-no'}">${e.clicked ? 'clicked ' + esc(fmt(e.clicked)) : 'not clicked'}</span>`;
+}
+function renderJourney(d) {
+  const L = d.lead, S = d.summary;
+  let sum = '';
+  if (d.paid && S) {
+    sum = `<div class="sum"><b>${esc(L.name || L.email)}</b> paid after <b>${S.emails_before}</b> email${S.emails_before === 1 ? '' : 's'}; opened ${S.opens_before}, clicked ${S.clicks_before} before paying. ` +
+      `Last open: ${S.last_open_step != null ? 'Email ' + S.last_open_step + ', ' + S.last_open_hours_before + ' h before paying' : 'none'}. ` +
+      `Last click: ${S.last_click_step != null ? 'Email ' + S.last_click_step + ', ' + S.last_click_hours_before + ' h before paying' : 'none'}.` +
+      (S.days_attended_to_paid != null ? ` Paid ${S.days_attended_to_paid} day${S.days_attended_to_paid === 1 ? '' : 's'} after the webinar.` : '') +
+      (S.emails_after ? ` ${S.emails_after} more email${S.emails_after === 1 ? ' was' : 's were'} sent after paying.` : '') + '</div>';
+  } else sum = `<div class="sum"><b>${esc(L.name || L.email)}</b> has not paid yet (status in drip: ${esc(L.pool_status)}, ${d.events.filter(e => e.type === 'email').length} emails sent).</div>`;
+  const ev = d.events.map(e => {
+    if (e.type === 'attended') return `<div class="ev attended"><div class="ev-t">${esc(fmt(e.t, e.date_only))}</div><div class="ev-h">Attended the webinar</div></div>`;
+    if (e.type === 'entered') return `<div class="ev entered"><div class="ev-t">${esc(fmt(e.t))}</div><div class="ev-h">Joined the drip</div></div>`;
+    if (e.type === 'email') return `<div class="ev"><div class="ev-t">${esc(fmt(e.sent))}</div><div class="ev-h">Email ${esc(e.step)}${e.version ? ' (v' + esc(e.version) + ')' : ''} sent</div><div class="ev-d">${pills(e)}</div></div>`;
+    if (e.type === 'paid') return `<div class="ev paid"><div class="ev-t">${esc(fmt(e.t, e.date_only))}</div><div class="ev-h">PAID${e.amount ? ' · ₹' + Number(e.amount).toLocaleString('en-IN') : ''}</div></div>`;
+    if (e.type === 'removed') return `<div class="ev removed"><div class="ev-t">${esc(fmt(e.t))}</div><div class="ev-h">Removed from the drip</div><div class="ev-d">${esc(e.reason || 'unsubscribed or removed by hand')}</div></div>`;
+    return '';
+  }).join('');
+  $('journey').innerHTML = `<div class="sec">${esc(L.name || '')} · ${esc(L.email)} · lead ${esc(L.lead_id || '–')}</div>${sum}<div class="tl">${ev}</div>`;
+}
+async function showLead(by) {
+  $('matches').innerHTML = ''; $('journey').innerHTML = 'Loading…';
+  try {
+    const p = new URLSearchParams({ mode: 'lead' });
+    if (by.id) p.set('id', by.id); else p.set('q', by.q);
+    const d = await get(p);
+    if (d.matches) {
+      $('journey').innerHTML = '';
+      if (!d.matches.length) { $('journey').innerHTML = '<div class="hint">No lead found in the drip with that email, id or name.</div>'; return; }
+      $('matches').innerHTML = '<div class="hint">More than one match — pick one:</div>' + d.matches.map(m => `<div class="match" data-id="${esc(m.id)}"><b>${esc(m.name || '')}</b> · ${esc(m.email)} · lead ${esc(m.lead_id || '–')} · ${esc(m.pool_status)}</div>`).join('');
+      $('matches').querySelectorAll('.match').forEach(el => el.onclick = () => showLead({ id: el.dataset.id }));
+      return;
+    }
+    renderJourney(d);
+  } catch (e) { $('journey').innerHTML = `<div class="err">Could not load journey: ${esc(e.message)}</div>`; }
+}
+
+$('f-apply').onclick = () => { loadFunnel(); loadPaid(); };
+$('f-reset').onclick = () => { $('f-from').value = ''; $('f-to').value = ''; loadFunnel(); loadPaid(); };
+$('q-go').onclick = () => { const q = $('q').value.trim(); if (q) showLead({ q }); };
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') $('q-go').click(); });
+loadFunnel(); loadPaid();
+</script>
+</body>
+</html>

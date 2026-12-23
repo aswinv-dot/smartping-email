@@ -13,6 +13,7 @@
         { label: 'Automation', href: '/email-automation.html', icon: '🔁' },
         { label: 'Campaigns', href: '/compose.html', icon: '📋' },
         { label: 'Analytics', href: '/analytics.html', icon: '📈' },
+        { label: 'Conversions Journey', href: '/conversions-journey.html', icon: '🧭' },
         { label: 'Contacts', href: '/contacts.html', icon: '👥' },
       ],
     },
