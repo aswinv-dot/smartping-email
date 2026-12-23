@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" href="https://terratern.com/images/favicon.png"/>
 <link rel="stylesheet" href="/shell.css"/>
 <script src="/shell.js" defer></script>
+<script src="/date-picker.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--navy:#00215C;--blue:#255CC1;--sky:#9acbfd;--bg:#f4f7fc;--surface:#fff;--border:#dde6f5;--text:#00215C;--muted:#5a7ab5;--muted2:#8aa4cc;--green:#1a9e5c;--red:#e03e3e;--amber:#b07d00;--font:'Inter',system-ui,sans-serif;--radius:8px;--shadow:0 1px 4px rgba(0,33,92,.08)}
@@ -64,12 +65,9 @@ tr.click{cursor:pointer}tr.click:hover td{background:#f7faff}
   <div class="card">
     <div class="sec">Filter by the date leads joined the drip</div>
     <div class="row">
-      <div><label for="f-from">From</label><input type="date" id="f-from"/></div>
-      <div><label for="f-to">To</label><input type="date" id="f-to"/></div>
-      <button class="btn" id="f-apply">Apply</button>
-      <button class="ghost" id="f-reset">All leads</button>
+      <div><label>Joined the drip</label><input type="date" id="f-from"/><input type="date" id="f-to"/></div>
     </div>
-    <div class="hint">Applies to the funnel and the paid leads list. Empty = everyone in the drip.</div>
+    <div class="hint">Applies to the funnel and the paid leads list. “All leads” = everyone in the drip. Use ✕ to clear.</div>
   </div>
 
   <div class="card">
@@ -198,8 +196,8 @@ async function showLead(by) {
   } catch (e) { $('journey').innerHTML = `<div class="err">Could not load journey: ${esc(e.message)}</div>`; }
 }
 
-$('f-apply').onclick = () => { loadFunnel(); loadPaid(); };
-$('f-reset').onclick = () => { $('f-from').value = ''; $('f-to').value = ''; loadFunnel(); loadPaid(); };
+TTDatePicker.range($('f-from'), $('f-to'), { emptyLabel: 'All leads' });
+$('f-to').addEventListener('change', () => { loadFunnel(); loadPaid(); });
 $('q-go').onclick = () => { const q = $('q').value.trim(); if (q) showLead({ q }); };
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') $('q-go').click(); });
 loadFunnel(); loadPaid();

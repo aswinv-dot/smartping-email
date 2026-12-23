@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" href="https://terratern.com/images/favicon.png"/>
 <link rel="stylesheet" href="/shell.css"/>
 <script src="/shell.js" defer></script>
+<script src="/date-picker.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -612,6 +613,7 @@ async function loadDaily(){
       : '<tr><td colspan="7"><div class="empty-box">No automation emails on '+esc(dailyLabel(d.date))+'.</div></td></tr>';
   }catch(e){ tb.innerHTML = '<tr><td colspan="7"><div class="empty-box" style="color:#b91c1c">Could not load: '+esc(e.message)+'</div></td></tr>'; }
 }
+TTDatePicker.single(document.getElementById('daily-date'), { emptyLabel: 'Pick a date' });
 loadDaily();
 </script>
 </body>

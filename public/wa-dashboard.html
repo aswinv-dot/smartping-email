@@ -119,6 +119,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:1
 </style>
 <link rel="stylesheet" href="/shell.css"/>
 <script src="/shell.js" defer></script>
+<script src="/date-picker.js"></script>
 </head>
 <body>
 
@@ -129,9 +130,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:1
     <div class="card">
       <div class="sec-label">Metabase Data</div>
       <div class="filter-bar">
-        <label>From</label>
+        <label>Dates</label>
         <input type="date" class="date-input" id="date-from"/>
-        <label>To</label>
         <input type="date" class="date-input" id="date-to"/>
         <button class="btn" id="sync-btn" onclick="syncMetabase()">
           ↻ Sync from Metabase
@@ -419,6 +419,8 @@ function setDot(state) {
   else if (state==='error')   { label.style.color='var(--red)';    label.textContent='Error'; }
   else                        { label.style.color='var(--muted2)'; label.textContent='Idle'; }
 }
+
+TTDatePicker.range(document.getElementById('date-from'), document.getElementById('date-to'), { emptyLabel: 'All dates' });
 </script>
 </body>
 </html>
