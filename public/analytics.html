@@ -165,6 +165,13 @@ async function load() {
     if (page.length < PAGE) break;
   }
 
+  // Product filter: keep only the sends to that product's drip leads
+  let prodSet = null;
+  try {
+    const tp = localStorage.getItem('tt-product');
+    if (tp) { const pe = await fetch('/api/email/automation/product-emails?product=' + encodeURIComponent(tp)).then(r=>r.json()); if (pe.emails) prodSet = new Set(pe.emails); }
+  } catch(e) {}
+  if (prodSet) { const keep = rows.filter(r => prodSet.has(String(r.email||'').toLowerCase())); rows.length = 0; rows.push(...keep); }
   const unsubR = await fetch(`${SB}/rest/v1/email_unsubscribes?select=email`, {headers:sbH});
   const unsubSet = new Set((await unsubR.json()).map(u=>u.email?.toLowerCase()));
 
@@ -223,6 +230,7 @@ function closeDetail(){document.getElementById('detail-panel').style.display='no
 function pct(a,b){return b?`(${Math.round(a/b*100)}%)`:'(0%)';}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 
+window.TTProductChanged=()=>load();
 window.onload=load;
 setInterval(loadLive, 10000);
 </script>

@@ -158,6 +158,7 @@ let offset = 0, total = 0, debTimer;
 // (emails_sent, emails_delivered, emails_opened, emails_clicked columns),
 // kept up to date by the send/track endpoints — no more scanning all of
 // email_sends in the browser on every page load.
+window.TTProductChanged=()=>{offset=0;loadContacts();};
 function debounceLoad(){clearTimeout(debTimer);debTimer=setTimeout(()=>{offset=0;loadContacts();},400);}
 
 async function loadContacts(){
@@ -166,6 +167,7 @@ async function loadContacts(){
   let url = `/api/email/contacts?limit=${LIMIT}&offset=${offset}`;
   if(stage!=='all') url+=`&stage=${encodeURIComponent(stage)}`;
   if(search) url+=`&search=${encodeURIComponent(search)}`;
+  try{ const tp=localStorage.getItem('tt-product'); if(tp) url+=`&product=${encodeURIComponent(tp)}`; }catch(e){}
   const tbody = document.getElementById('table-body');
   tbody.innerHTML=`<tr><td colspan="14" style="text-align:center;padding:30px;color:var(--muted)"><span class="spin"></span>Loading...</td></tr>`;
   try{

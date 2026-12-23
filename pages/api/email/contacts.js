@@ -8,6 +8,33 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const { stage, search, limit=100, offset=0, all } = req.query;
 
+      // Product filter: only contacts who are in that product's drip pool.
+      if (req.query.product) {
+        const { createClient } = await import('@supabase/supabase-js');
+        const { productParam, productEmailSet } = await import('../../../lib/productFilter');
+        const prod = productParam(req.query.product);
+        if (prod) {
+          const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+          const set = await productEmailSet(sb, prod);
+          if (set) {
+            const emails = [...set];
+            let rows = [];
+            for (let i = 0; i < emails.length; i += 100) {
+              const list = emails.slice(i, i + 100).map(e => `"${e.replace(/"/g, '')}"`).join(',');
+              const r = await fetch(`${SUPABASE_URL}/rest/v1/email_contacts?select=*&email=in.(${encodeURIComponent(list)})`, { headers: sbH });
+              const d = await r.json();
+              if (Array.isArray(d)) rows = rows.concat(d);
+            }
+            const seen = new Set();
+            rows = rows.filter(c => { const k = String(c.email || '').toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+            if (stage && stage !== 'all') rows = rows.filter(c => c.lead_stage === stage);
+            if (search) { const q = String(search).toLowerCase(); rows = rows.filter(c => String(c.fullname || '').toLowerCase().includes(q) || String(c.email || '').toLowerCase().includes(q)); }
+            rows.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+            return res.status(200).json({ contacts: rows.slice(+offset, +offset + +limit), total: rows.length });
+          }
+        }
+      }
+
       // By default, only show contacts from the most recent full sync run
       // (every contact synced together carries the same synced_at stamp —
       // see /api/email/contacts POST and public/contacts.html's syncContacts()).

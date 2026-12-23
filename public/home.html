@@ -84,7 +84,29 @@ async function countOf(path){
 function fmt(n){return n===null?'—':n.toLocaleString();}
 function pct(n,d){return d?((n/d)*100).toFixed(1)+'%':'—';}
 
+async function loadProductStats(tp){
+  try{
+    const d=await fetch('/api/email/automation/product-home?product='+encodeURIComponent(tp)).then(r=>r.json());
+    if(d.error) throw new Error(d.error);
+    set('st-contacts',fmt(d.contacts)); set('st-pool',fmt(d.pool_total));
+    set('st-sent-total',fmt(d.sent_total)); set('st-sent-today',fmt(d.sent_today));
+    set('st-opened',fmt(d.opened)); set('st-clicked',fmt(d.clicked)); set('st-failed',fmt(d.failed)); set('st-unsub',fmt(d.unsub));
+    set('st-open-rate', d.sent_total ? `${pct(d.opened,d.sent_total)} open rate` : '');
+    set('st-click-rate', d.sent_total ? `${pct(d.clicked,d.sent_total)} click rate` : '');
+    set('rp-pool-active',fmt(d.pool_active)); set('rp-pool-done',fmt(d.pool_done));
+    set('rp-engine', d.engine==='running' ? '🟢 Running' : '🔴 Not live');
+    set('rp-last-run', d.last_run_at ? new Date(d.last_run_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}) : '—');
+    try{
+      const ctrl=new AbortController();setTimeout(()=>ctrl.abort(),8000);
+      const r=await fetch('/api/email/health',{signal:ctrl.signal});const h=await r.json();
+      set('rp-api-status', h.live?'🟢 Live':'🔴 Down');
+    }catch{ set('rp-api-status','🔴 Down'); }
+    return true;
+  }catch(e){ return false; }
+}
 async function loadStats(){
+  let tp=''; try{ tp=localStorage.getItem('tt-product')||''; }catch(e){}
+  if(tp && await loadProductStats(tp)) return;
   const todayIST=new Date(Date.now()+330*60000).toISOString().split('T')[0];
   const todayStartUTC=new Date(todayIST+'T00:00:00+05:30').toISOString();
 
@@ -129,6 +151,7 @@ async function loadStats(){
     set('rp-api-status', d.live?'🟢 Live':'🔴 Down');
   }catch{ set('rp-api-status','🔴 Down'); }
 }
+window.TTProductChanged=()=>loadStats();
 window.onload=loadStats;
 </script>
 </body>
