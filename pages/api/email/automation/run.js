@@ -13,6 +13,10 @@ const sb = createClient(
 // hand-picked. Filtered here to rows where webinar_attended = 'Yes'.
 const METABASE_EMAIL_URL = 'https://metabase.terratern.com/api/public/card/d14792bd-69e5-4d64-b693-1f70153724d0/query/json';
 
+// Same payments card the conversion report reads: one row per lead with a
+// first payment (status 3, amount > 0, installment 1).
+const METABASE_PAYMENTS_URL = 'https://metabase.terratern.com/api/public/card/b139af14-a821-472d-8e20-32397def7818/query/json';
+
 const FOOTER_ADDRESS = 'TerraTern · Ground Floor, HustleHub 1703, 17th Cross Road, HSR Layout Sector 4, Bangalore, Karnataka 560102';
 const MAPS_URL = 'https://maps.app.goo.gl/2t5EJgFcnitifG1c8';
 
@@ -299,6 +303,39 @@ async function autoRemoveBounced(dryRun = false) {
   return { removed: toRemove.length, emails: toRemove.map(t => t.email), sample: toRemove.slice(0, 10).map(t => ({ email: t.email, reason: t.reason })) };
 }
 
+// Auto-remove paid leads. Any ACTIVE pool member who has a first payment on
+// the payments card is moved to 'removed' (reason 'paid') so the drip stops.
+// Fail-safe: if the card cannot be read, nobody is removed and the run goes on.
+async function autoRemovePaid() {
+  try {
+    const r = await fetch(METABASE_PAYMENTS_URL, { headers: { 'Accept-Encoding': 'identity' } });
+    if (!r.ok) throw new Error(`Payments card HTTP ${r.status}`);
+    const rows = await r.json();
+    if (!Array.isArray(rows)) throw new Error('Payments card returned an unexpected response');
+    const paidIds = new Set(rows.filter(x => x.lead_id != null).map(x => String(x.lead_id).replace(/\D/g, '')).filter(Boolean));
+    if (!paidIds.size) return { removed: 0, emails: [], sample: [] };
+    const { data: active, error } = await fetchAllRows(() => sb.from('email_automation_pool').select('id,email,lead_id').eq('status', 'active'));
+    if (error) throw error;
+    const hit = (active || []).filter(p => p.lead_id && paidIds.has(String(p.lead_id).replace(/\D/g, '')));
+    const nowIso = new Date().toISOString();
+    const ids = hit.map(h => h.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      let { error: uErr } = await sb.from('email_automation_pool')
+        .update({ status: 'removed', removed_reason: 'paid', removed_at: nowIso, updated_at: nowIso }).in('id', chunk);
+      if (uErr && /removed_reason|removed_at/.test(uErr.message || '')) {
+        ({ error: uErr } = await sb.from('email_automation_pool').update({ status: 'removed', updated_at: nowIso }).in('id', chunk));
+      }
+      if (uErr) throw uErr;
+    }
+    if (hit.length) console.log(`[automation] auto-removed ${hit.length} paid lead(s)`);
+    return { removed: hit.length, emails: hit.map(h => h.email), sample: hit.slice(0, 10).map(h => ({ email: h.email })) };
+  } catch (e) {
+    console.log(`[automation] paid-lead check skipped: ${e.message}`);
+    return { removed: 0, emails: [], sample: [], skipped: String(e.message || e).slice(0, 120) };
+  }
+}
+
 function computeDue(pool, sequence, unsubSet, now) {
   const due = [];
   const toComplete = [];
@@ -446,6 +483,8 @@ export default async function handler(req, res) {
     if (phase === 'push') pushInfo = await reactivateForPush(pushEmails);
     let autoRemoved = { removed: 0, emails: [], sample: [] };
     if (phase !== 'push') autoRemoved = await autoRemoveBounced(false);
+    let paidRemoved = { removed: 0, emails: [], sample: [] };
+    if (phase !== 'push') paidRemoved = await autoRemovePaid();
     const { data: pool, error: poolErr } = pushInfo
       ? (pushInfo.activated.length
           ? await fetchAllRows(() => sb.from('email_automation_pool').select('*').eq('status', 'active').in('email', pushInfo.activated))
@@ -526,6 +565,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       success: true, phase, sync, due: due.length, sent, failed, completed: toComplete.length, removed: toRemove.length,
       auto_removed: autoRemoved.removed, auto_removed_sample: autoRemoved.sample,
+      paid_removed: paidRemoved.removed, paid_removed_skipped: paidRemoved.skipped || null,
       capped: remaining <= 0 && due.length > sent,
       ...(pushInfo ? { push: { requested: pushEmails.length, activated: pushInfo.activated.length, rejected: pushInfo.rejected, waiting: Math.max(0, pushInfo.activated.length - due.length) } } : {}),
     });
