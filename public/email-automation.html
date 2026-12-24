@@ -397,7 +397,7 @@ async function runChecked(){
   if(btn) btn.disabled = true;
   p.innerHTML += '<div style="margin-top:8px">Running...</div>';
   try{
-    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'both'})});
+    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'both', product:effProduct()})});
     const d = await r.json();
     if(d.error) throw new Error(d.error);
     p.innerHTML = d.skipped
@@ -409,7 +409,7 @@ async function runChecked(){
 async function runNow(){
   flash('engine-msg','Running tick...','ok');
   try{
-    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'both'})});
+    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'both', product:effProduct()})});
     const d = await r.json();
     if(d.error) throw new Error(d.error);
     flash('engine-msg', d.skipped ? `Skipped: ${d.reason}` : `✓ Sent ${d.sent}, completed ${d.completed}`, 'ok');
@@ -513,7 +513,7 @@ async function syncNow(){
   const b = document.getElementById('sync-btn'); b.disabled = true;
   flash('sync-msg','Syncing...','ok');
   try{
-    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'sync'})});
+    const r = await fetch(RUN_API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phase:'sync', product:effProduct()})});
     const d = await r.json();
     if(d.error) throw new Error(d.error);
     const x = d.sync||{};

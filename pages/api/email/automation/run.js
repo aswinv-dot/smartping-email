@@ -549,6 +549,10 @@ export default async function handler(req, res) {
     const pc = await hasProductCols(sb);
     const states = await readEngineStates();
     const isOn = (product) => (pc || product === DEFAULT_PRODUCT) && states.get(stateIdFor(product))?.status === 'running';
+    // A button on the page names ONE product: then only that product's engine runs (sync, due check, sends).
+    // The scheduled runs send no product, so they still run every engine that is on.
+    const only = req.body?.product ? productParam(req.body.product) : null;
+    const isOnHere = (product) => (only ? product === only : true) && isOn(product);
 
     // phase 'push' — send to the addresses ticked in the "Bad emails" panel, and
     // only them. Needs the engine running, like any send.
@@ -602,7 +606,7 @@ export default async function handler(req, res) {
     }
 
     if (phase === 'sync' || phase === 'both') {
-      sync = await syncPoolFromMetabase(false, pc, isOn);
+      sync = await syncPoolFromMetabase(false, pc, isOnHere);
       await sb.from('email_automation_state').update({
         last_sync_at: new Date().toISOString(), last_sync_matched: sync.matched, last_sync_added: sync.added,
       }).eq('id', 'default');
@@ -612,9 +616,9 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, phase, sync });
     }
 
-    const runnable = PROGRAMS.filter(isOn);
+    const runnable = PROGRAMS.filter(isOnHere);
     if (!runnable.length) {
-      return res.status(200).json({ success: true, skipped: true, reason: 'no product engine is running', phase, sync });
+      return res.status(200).json({ success: true, skipped: true, reason: only ? `${only} engine is not running` : 'no product engine is running', phase, sync });
     }
 
     let pushInfo = null;
@@ -629,12 +633,14 @@ export default async function handler(req, res) {
     const baseUrl = process.env.PUBLIC_BASE_URL || 'https://terratern-email-infobip.vercel.app';
     const notifyUrl = `${baseUrl}/api/email/webhook-infobip`;
 
-    const cap = { remaining: MAX_PER_TICK }; // one safety cap shared by all products in this run
     const total = { due: 0, sent: 0, failed: 0, completed: 0, removed: 0 };
     const byProduct = [];
+    let anyCapped = false;
     for (const product of runnable) {
+      const cap = { remaining: MAX_PER_TICK }; // each product has its own safety cap, so one product can never use up another's sends
       const r = await runProduct({ product, pc, phase, pushInfo, unsubSet, baseUrl, notifyUrl, cap });
       for (const k of Object.keys(total)) total[k] += r[k] || 0;
+      if (cap.remaining <= 0 && (r.due || 0) > (r.sent || 0)) anyCapped = true;
       byProduct.push({ product, ...r });
     }
 
@@ -642,7 +648,7 @@ export default async function handler(req, res) {
       success: true, phase, sync, ...total,
       auto_removed: autoRemoved.removed, auto_removed_sample: autoRemoved.sample,
       paid_removed: paidRemoved.removed, paid_removed_skipped: paidRemoved.skipped || null,
-      capped: cap.remaining <= 0 && total.due > total.sent,
+      capped: anyCapped,
       by_product: byProduct,
       ...(pushInfo ? { push: { requested: pushEmails.length, activated: pushInfo.activated.length, rejected: pushInfo.rejected, waiting: Math.max(0, pushInfo.activated.length - total.due) } } : {}),
     });
