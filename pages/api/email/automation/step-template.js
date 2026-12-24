@@ -85,7 +85,12 @@ export default async function handler(req, res) {
         domain: draft.domain || 'emailers.terratern.in',
         body: html,
       };
-      const { data: newDraft, error: dErr } = await sb.from('email_drafts').insert([row]).select().single();
+      let ins = await sb.from('email_drafts').insert([product ? { ...row, product } : row]).select().single();
+      if (ins.error && product && /product/i.test(ins.error.message)) {
+        if (product !== 'Opportunity Card') throw new Error('Run add_draft_product.sql in Supabase first, then save again. (' + ins.error.message + ')');
+        ins = await sb.from('email_drafts').insert([row]).select().single();
+      }
+      const newDraft = ins.data, dErr = ins.error;
       if (dErr) throw dErr;
 
       const label = `${step}.${k}`;

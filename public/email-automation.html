@@ -269,7 +269,7 @@ function flash(id, txt, type){ const el=document.getElementById(id); el.textCont
 
 // ── DRAFTS ───────────────────────────────────────────────────
 async function loadDrafts(){
-  try{ const r=await fetch(DRAFTS_API); const d=await r.json(); drafts=d.drafts||[]; }catch(e){ drafts=[]; }
+  try{ const r=await fetch(DRAFTS_API+pq('?')); const d=await r.json(); drafts=d.drafts||[]; }catch(e){ drafts=[]; }
 }
 
 // ── SEQUENCE ─────────────────────────────────────────────────
