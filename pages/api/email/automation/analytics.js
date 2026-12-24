@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { productParam, productEmailSet } from '../../../../lib/productFilter';
+import { productParam, productEmailSet, hasProductCols, scoped } from '../../../../lib/productFilter';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -58,9 +58,11 @@ export default async function handler(req, res) {
   try {
     const prod = productParam(req.query?.product);
     const ps = prod ? await productEmailSet(sb, prod) : null; // null = no product chosen / not connected = no filter
-    const { data: sequence, error: seqErr } = await sb
+    // Only the chosen product's steps (each product has its own step 1, 2, 3 ...). "All products" = no filter.
+    const pc = await hasProductCols(sb);
+    const { data: sequence, error: seqErr } = await scoped(sb
       .from('email_automation_sequence')
-      .select('step_number, draft_id, delay_days, email_drafts(subject)')
+      .select('step_number, draft_id, delay_days, email_drafts(subject)'), prod, pc)
       .order('step_number', { ascending: true });
     if (seqErr) throw seqErr;
 
