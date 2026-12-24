@@ -152,7 +152,9 @@ export default async function handler(req, res) {
     steps.sort((a, b) => a.step_number - b.step_number || a._order - b._order);
     steps.forEach(s => { delete s._order; });
 
-    const applied = ps ? null : await fetchApplied(); // the Applied card is not split by product
+    // The Applied card counts applications from the Opportunity Card drip campaigns only, so it fits
+    // "All products" and "Opportunity Card". For the other products there is no applied card yet: n/a.
+    const applied = (!prod || prod === 'Opportunity Card') ? await fetchApplied() : null;
     const appliedTotals = applied
       ? { applied: applied.total, applied_new: applied.totalNew }
       : { applied: null, applied_new: null };
