@@ -507,7 +507,12 @@ async function runProduct({ product, pc, phase, pushInfo, unsubSet, baseUrl, not
       // BDE name when there is a real one; otherwise the From name typed on this step's draft; otherwise the default.
       const draftFrom = String(draft.from_name == null ? '' : draft.from_name).replace(/[<>"\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
       const fallbackName = draftFrom || FALLBACK_SENDER;
-      const senderName = bdeCol ? (cleanBde(contact.bde_name) || fallbackName) : draft.from_name;
+      // A real BDE shows as "<first name> from TerraTern". If the first name is shorter than 4 letters,
+      // the full BDE name is used instead. No real BDE keeps the draft's From name / default.
+      const bdeFull = bdeCol ? (cleanBde(contact.bde_name) || '') : '';
+      const bdeFirst = bdeFull.split(' ')[0];
+      const bdeShown = bdeFirst.length >= 4 ? bdeFirst : bdeFull;
+      const senderName = bdeCol ? (bdeShown ? `${bdeShown} from TerraTern` : fallbackName) : draft.from_name;
       const from = `${senderName} <${process.env.INFOBIP_SENDER_EMAIL}>`;
 
       const { messageId } = await sendInfobipEmail({ from, to: contact.email, subject: draft.subject, html, text, notifyUrl });
