@@ -30,11 +30,6 @@ h1{font-size:19px;font-weight:700}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:15px 18px;margin-bottom:14px}
 .ct{font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .ct small{font-size:10.5px;letter-spacing:0;text-transform:none;font-weight:400;color:var(--muted2)}
-.spend{display:grid;grid-template-columns:repeat(8,1fr);gap:0;padding:12px 6px}
-.spend>div{padding:0 14px;border-right:1px solid var(--soft)}
-.spend>div:last-child{border-right:none}
-.spend .l{white-space:nowrap;font-size:10.5px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--muted)}
-.spend .v{font-size:16px;font-weight:700;margin-top:5px}
 .two{display:grid;grid-template-columns:2fr 1fr;gap:14px}
 .bars{display:flex;align-items:flex-end;gap:3px;height:150px;border-bottom:1px solid var(--border);position:relative;margin-top:16px}
 .bar{flex:1;min-width:2px;background:var(--blue);opacity:.85;border-radius:2px 2px 0 0}
@@ -65,7 +60,7 @@ td.subj{max-width:420px;overflow:hidden;text-overflow:ellipsis}
 .health div b{font-weight:700}
 .note{font-size:11px;color:var(--muted2);margin-top:4px;line-height:1.6}
 .scroll{overflow-x:auto}
-@media(max-width:1000px){.spend{grid-template-columns:repeat(4,1fr);row-gap:14px}.kpis{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}
 @media(max-width:560px){.kpis{grid-template-columns:repeat(2,1fr)}.page{padding:16px}}
 </style>
 <script>
@@ -99,20 +94,6 @@ td.subj{max-width:420px;overflow:hidden;text-overflow:ellipsis}
     <div class="kpi"><div class="l">Median TAT</div><div class="v" id="k-tat">—</div><div class="s" id="k-tat-s"></div></div>
   </div>
 
-  <div class="card" style="padding:0">
-    <div class="ct" style="padding:13px 18px 0;margin-bottom:6px">Spend <small id="spend-note"></small></div>
-    <div class="spend">
-      <div><div class="l">Delivered</div><div class="v" id="s-del">—</div></div>
-      <div><div class="l">Rate</div><div class="v" id="s-rate">—</div></div>
-      <div><div class="l">Spend ex-GST</div><div class="v" id="s-ex">—</div></div>
-      <div><div class="l">GST</div><div class="v" id="s-gst">—</div></div>
-      <div><div class="l">Total with GST</div><div class="v" id="s-tot">—</div></div>
-      <div><div class="l">Cost / conversion</div><div class="v" id="s-cpc">—</div></div>
-      <div><div class="l">Revenue ex-GST</div><div class="v" id="s-rev">—</div></div>
-      <div><div class="l">Revenue per ₹1</div><div class="v" id="s-roi">—</div></div>
-    </div>
-  </div>
-
   <div class="two">
     <div class="card">
       <div class="ct">Emails sent per day <small id="chart-note">Hover a bar for opens and clicks</small></div>
@@ -127,8 +108,8 @@ td.subj{max-width:420px;overflow:hidden;text-overflow:ellipsis}
   <div class="card">
     <div class="ct">Programs <small>all four, side by side</small></div>
     <div class="scroll"><table>
-      <thead><tr><th>Program</th><th>Engine</th><th class="r">Steps</th><th class="r">Leads</th><th class="r">Active</th><th class="r">Completed</th><th class="r">Removed</th><th class="r">Sent</th><th class="r">Open %</th><th class="r">Click %</th><th class="r">Converted</th><th class="r">Conv %</th><th class="r">Spend ex-GST</th></tr></thead>
-      <tbody id="prog"><tr><td colspan="13" class="empty">Loading…</td></tr></tbody>
+      <thead><tr><th>Program</th><th>Engine</th><th class="r">Steps</th><th class="r">Leads</th><th class="r">Active</th><th class="r">Completed</th><th class="r">Removed</th><th class="r">Sent</th><th class="r">Open %</th><th class="r">Click %</th><th class="r">Converted</th><th class="r">Conv %</th></tr></thead>
+      <tbody id="prog"><tr><td colspan="12" class="empty">Loading…</td></tr></tbody>
     </table></div>
   </div>
 
@@ -145,14 +126,13 @@ td.subj{max-width:420px;overflow:hidden;text-overflow:ellipsis}
     <div class="health" id="health"><div><span>Loading…</span></div></div>
   </div>
 
-  <div class="note">Email numbers count emails sent in the chosen dates. Leads, conversion and time to convert count leads who joined the drip in the chosen dates. Applies are always all-time. Email numbers are drip emails only. Spend counts drip and campaign emails by the day they were delivered; revenue and cost per conversion use leads who joined in the chosen dates.</div>
+  <div class="note">Email numbers count emails sent in the chosen dates. Leads, conversion and time to convert count leads who joined the drip in the chosen dates. Applies are always all-time. Drip emails only.</div>
 </div>
 
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = n => (n == null ? '—' : Number(n).toLocaleString('en-IN'));
-const inr = n => (n == null ? '—' : '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: n < 1000 ? 2 : 0, maximumFractionDigits: n < 1000 ? 2 : 0 }));
 const API = '/api/email/automation/overview';
 // Latest-request-wins: an older, slower answer never overwrites a newer one.
 let _n = 0;
@@ -162,11 +142,9 @@ const dlabel = k => { const [y, m, d] = k.split('-').map(Number); return d + ' '
 function clearAll() {
   ['k-sent','k-open','k-click','k-apply','k-conv','k-tat'].forEach(id => $(id).textContent = '—');
   ['k-sent-s','k-open-s','k-click-s','k-apply-s','k-conv-s','k-tat-s'].forEach(id => $(id).textContent = '');
-  ['s-del','s-rate','s-ex','s-gst','s-tot','s-cpc','s-rev','s-roi'].forEach(id => $(id).textContent = '—');
-  $('spend-note').textContent = '';
   $('chart').innerHTML = '<div class="empty">Loading…</div>';
   $('funnel').innerHTML = '<div class="empty">Loading…</div>';
-  $('prog').innerHTML = '<tr><td colspan="13" class="empty">Loading…</td></tr>';
+  $('prog').innerHTML = '<tr><td colspan="12" class="empty">Loading…</td></tr>';
   $('steps').innerHTML = '<tr><td colspan="5" class="empty">Loading…</td></tr>';
   $('health').innerHTML = '<div><span>Loading…</span></div>';
   $('err').style.display = 'none';
@@ -192,18 +170,6 @@ function render(d) {
     $('k-tat-s').textContent = c.avg_tat_days == null ? '' : 'Average ' + c.avg_tat_days + ' days';
   } else { $('k-conv').textContent = 'n/a'; $('k-conv-s').textContent = 'Payments data unavailable'; $('k-tat').textContent = 'n/a'; }
 
-  // spend
-  const sp = d.spend, li = d.last_invoice;
-  $('s-del').textContent = fmt(sp.delivered);
-  $('s-rate').textContent = '₹' + sp.rate + ' each';
-  $('s-ex').textContent = inr(sp.spend_ex_gst);
-  $('s-gst').textContent = inr(sp.gst);
-  $('s-tot').textContent = inr(sp.total);
-  $('s-cpc').textContent = inr(sp.cost_per_conversion);
-  $('s-rev').textContent = sp.revenue_ex_gst == null ? 'n/a' : inr(sp.revenue_ex_gst);
-  $('s-roi').textContent = sp.revenue_per_rupee == null ? '—' : '₹' + sp.revenue_per_rupee;
-  $('spend-note').textContent = 'Delivered emails × ₹' + sp.rate + ', drip and campaigns · Last invoice ' + li.period + ': ' + fmt(li.emails) + ' emails, ' + inr(li.amount_ex_gst) + ' (' + inr(li.total) + ' with GST)';
-
   // sends per day
   const rows = d.daily.rows, max = Math.max(1, ...rows.map(r => r.sent));
   const lastIdx = rows.length - 1;
@@ -224,7 +190,7 @@ function render(d) {
       '<td><span class="dot' + (p.engine === 'running' ? ' on' : '') + '"></span>' + (p.engine === 'running' ? 'Running' : 'Stopped') + '</td>' +
       '<td class="r">' + p.steps + '</td><td class="r">' + fmt(p.pool.joined) + '</td><td class="r">' + fmt(p.pool.active) + '</td><td class="r">' + fmt(p.pool.completed) + '</td><td class="r">' + fmt(p.pool.removed) + '</td>' +
       '<td class="r">' + fmt(p.email.sent) + '</td><td class="r">' + p.email.open_rate + '%</td><td class="r">' + p.email.click_rate + '%</td>' +
-      '<td class="r">' + (cv ? fmt(cv.converted) : 'n/a') + '</td><td class="r">' + (cv ? cv.rate + '%' : 'n/a') + '</td><td class="r">' + inr(p.spend.spend_ex_gst) + '</td></tr>';
+      '<td class="r">' + (cv ? fmt(cv.converted) : 'n/a') + '</td><td class="r">' + (cv ? cv.rate + '%' : 'n/a') + '</td></tr>';
   }).join('');
 
   // emails ranked
@@ -277,7 +243,7 @@ async function load() {
     $('err-msg').textContent = "Couldn't load, try again. (" + e.message + ")";
     $('err').style.display = 'flex';
     $('chart').innerHTML = $('funnel').innerHTML = '<div class="empty">Couldn\'t load.</div>';
-    $('prog').innerHTML = '<tr><td colspan="13" class="empty">Couldn\'t load.</td></tr>';
+    $('prog').innerHTML = '<tr><td colspan="12" class="empty">Couldn\'t load.</td></tr>';
     $('steps').innerHTML = '<tr><td colspan="5" class="empty">Couldn\'t load.</td></tr>';
     $('health').innerHTML = '<div><span>Couldn\'t load.</span></div>';
   }
