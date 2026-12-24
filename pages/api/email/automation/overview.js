@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { PROGRAMS, DEFAULT_PRODUCT, stateIdFor, hasProductCols, productParam, istDayKey } from '../../../../lib/productFilter';
+import { PROGRAMS, DEFAULT_PRODUCT, stateIdFor, hasProductCols, productParam, istDayKey, digits, parseCardTime } from '../../../../lib/productFilter';
 
 const sb = createClient(
   'https://oagsgovnxgiszofgytre.supabase.co',
@@ -64,14 +64,23 @@ async function fetchApplied() {
   } catch (e) { return null; }
 }
 
+// Same reading of the payments card as the Conversions Journey page (earliest first payment per lead, any date format).
 async function fetchPayments() {
   try {
     const r = await fetch(PAYMENTS_URL, { headers: { 'Accept-Encoding': 'identity' } });
     if (!r.ok) return null;
     const rows = await r.json();
-    const pay = new Map();
-    for (const x of rows || []) if (x.lead_id != null) pay.set(String(x.lead_id), x);
-    return pay;
+    const map = new Map();
+    for (const x of Array.isArray(rows) ? rows : []) {
+      const id = digits(x.lead_id);
+      if (!id) continue;
+      const t = parseCardTime(x.first_payment_date);
+      if (!t) continue;
+      const cr = parseCardTime(x.lead_created_date);
+      const prev = map.get(id);
+      if (!prev || t.ms < prev.ms) map.set(id, { ms: t.ms, dateOnly: t.dateOnly, amount: Number(x.first_payment_amount) || 0, createdDay: cr ? dayNum(istDayKey(cr.ms)) : null });
+    }
+    return map;
   } catch (e) { return null; }
 }
 
@@ -93,7 +102,7 @@ export default async function handler(req, res) {
     const pc = await hasProductCols(sb);
 
     const [poolAll, allSendRows, unsubRows, payMap, appliedAll, { data: states }, { data: seqAll }] = await Promise.all([
-      fetchAll(() => sb.from('email_automation_pool').select(pc ? 'id,email,lead_id,status,added_at,product' : 'id,email,lead_id,status,added_at').order('id', { ascending: true })),
+      fetchAll(() => sb.from('email_automation_pool').select(pc ? 'id,email,lead_id,status,added_at,removed_at,removed_reason,product' : 'id,email,lead_id,status,added_at,removed_at,removed_reason').order('id', { ascending: true })),
       fetchAll(() => sb.from('email_sends').select('email,source,automation_step,status,sent_at,delivered_at,opened_at,clicked_at').order('id', { ascending: true })),
       fetchAll(() => sb.from('email_unsubscribes').select('email').order('email', { ascending: true })),
       fetchPayments(),
@@ -103,6 +112,8 @@ export default async function handler(req, res) {
     ]);
 
     const sendRows = allSendRows.filter(s => s.source === 'automation'); // drip numbers
+    const sendsByEmail = new Map();
+    for (const s of sendRows) { const k = String(s.email || '').toLowerCase(); if (!sendsByEmail.has(k)) sendsByEmail.set(k, []); sendsByEmail.get(k).push(s); }
     // Spend: every delivered email (drip and campaigns), by the day it was delivered.
     function spendOf(emailSet) {
       const n = allSendRows.filter(s => s.delivered_at && inRange(s.delivered_at) && (!emailSet || emailSet.has(String(s.email || '').toLowerCase()))).length;
@@ -121,26 +132,30 @@ export default async function handler(req, res) {
       const opened = inR.filter(s => s.opened_at).length;
       const clicked = inR.filter(s => s.clicked_at).length;
       const failed = inR.filter(s => s.status === 'failed').length;
+      const delivered = inR.filter(s => s.status !== 'failed' && s.delivered_at).length;
+      const uniqueLeads = new Set(inR.filter(s => s.status === 'sent').map(s => lc(s.email))).size;
 
       // leads who joined in the range
       const joined = poolRows.filter(p => inRange(p.added_at));
       const counts = { active: 0, completed: 0, removed: 0 };
       for (const p of joined) counts[p.status] = (counts[p.status] || 0) + 1;
 
-      let converted = 0, revenue = 0;
-      const tat = [], toPay = [], convEmails = new Set();
+      let converted = 0, revenue = 0, engagedConv = 0;
+      const tat = [], toPay = [];
       if (payMap) {
         for (const p of joined) {
-          const pm = p.lead_id ? payMap.get(String(p.lead_id)) : null;
+          const pm = p.lead_id ? payMap.get(digits(p.lead_id)) : null;
           if (!pm) continue;
-          const added = istDay(p.added_at), paid = dayNum(pm.first_payment_date);
+          const added = istDay(p.added_at), paid = dayNum(istDayKey(pm.ms));
           if (paid != null && added != null && paid >= added) {
             converted++;
-            convEmails.add(lc(p.email));
-            const created = dayNum(pm.lead_created_date);
-            if (created != null && paid - created >= 0) tat.push(paid - created);
+            if (pm.createdDay != null && paid - pm.createdDay >= 0) tat.push(paid - pm.createdDay);
             toPay.push(paid - added);
-            revenue += Number(pm.first_payment_amount) || 0;
+            revenue += pm.amount;
+            // engaged = opened or clicked one of our emails before paying (a date-only payment counts to the end of that day)
+            const payMs = pm.dateOnly ? pm.ms + DAY - 1000 : pm.ms;
+            const rowsOf = sendsByEmail.get(lc(p.email)) || [];
+            if (rowsOf.some(s => (s.opened_at && Date.parse(s.opened_at) < payMs) || (s.clicked_at && Date.parse(s.clicked_at) < payMs))) engagedConv++;
           }
         }
       }
@@ -162,10 +177,11 @@ export default async function handler(req, res) {
 
       return {
         emails, sends, inR,
-        email: { sent, opened, clicked, failed, open_rate: pct(opened, sent), click_rate: pct(clicked, sent) },
+        email: { sent, unique_leads: uniqueLeads, delivered, opened, clicked, failed, bounced: failed, open_rate: pct(opened, sent), click_rate: pct(clicked, sent) },
         pool: { joined: joined.length, ...counts },
         conversion: payMap ? {
           converted, rate: pct(converted, joined.length),
+          engaged: engagedConv, not_engaged: converted - engagedConv,
           median_tat_days: median(tat), avg_tat_days: avg(tat),
           avg_days_entry_to_pay: avg(toPay), revenue_ex_gst: Math.round(revenue),
         } : null,
@@ -200,13 +216,23 @@ export default async function handler(req, res) {
     else { dFrom = addDays(todayKey, -13); dTo = todayKey; }
     if (dayNum(dTo) - dayNum(dFrom) > 44) { dFrom = addDays(dTo, -44); truncated = true; }
     const dayMap = new Map();
-    for (let d = dFrom; d <= dTo; d = addDays(d, 1)) dayMap.set(d, { day: d, sent: 0, opened: 0, clicked: 0 });
+    for (let d = dFrom; d <= dTo; d = addDays(d, 1)) dayMap.set(d, { day: d, sent: 0, unique_leads: 0, delivered: 0, opened: 0, clicked: 0, bounced: 0, removed: 0, removed_bounced: 0, _u: new Set() });
     for (const s of S.sends) {
-      if (!s.sent_at || s.status === 'failed') continue;
+      if (!s.sent_at) continue;
       const b = dayMap.get(istDayKey(Date.parse(s.sent_at)));
       if (!b) continue;
-      b.sent++; if (s.opened_at) b.opened++; if (s.clicked_at) b.clicked++;
+      if (s.status === 'failed') { b.bounced++; continue; }
+      b.sent++; b._u.add(lc(s.email));
+      if (s.delivered_at) b.delivered++;
+      if (s.opened_at) b.opened++; if (s.clicked_at) b.clicked++;
     }
+    for (const p of sel) {
+      if (p.status !== 'removed' || !p.removed_at) continue;
+      const b = dayMap.get(istDayKey(Date.parse(p.removed_at)));
+      if (!b) continue;
+      b.removed++; if (String(p.removed_reason || '').startsWith('bounced')) b.removed_bounced++;
+    }
+    for (const b of dayMap.values()) { b.unique_leads = b._u.size; delete b._u; }
 
     // emails ranked (one product only; step numbers repeat across products)
     let steps = null;
