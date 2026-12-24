@@ -3,36 +3,65 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Automation Hub</title>
+<title>Overview — TerraTern</title>
 <link rel="icon" type="image/png" href="https://terratern.com/images/favicon.png"/>
 <link rel="stylesheet" href="/shell.css"/>
 <script src="/shell.js" defer></script>
+<script src="/date-picker.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--navy:#00215C;--blue:#255CC1;--bg:#f0f4fb;--surface:#fff;--border:#dde6f5;--text:#00215C;--muted:#5a7ab5;--green:#1a9e5c;--font:'Inter',system-ui,sans-serif}
-[data-theme='dark']{--bg:#0f172a;--surface:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--navy:#0f172a}
-body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;transition:background .2s}
-.page{padding:32px 24px;max-width:960px;margin:0 auto}
-@keyframes spin{to{transform:rotate(360deg)}}
-.spin{display:inline-block;width:8px;height:8px;border:1.5px solid rgba(90,122,181,.3);border-top-color:var(--muted);border-radius:50%;animation:spin .7s linear infinite}
-
-.section-title{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
-.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:32px}
-.stat-tile{background:var(--surface);border:1.5px solid var(--border);border-radius:12px;padding:16px 18px}
-.stat-tile .tv{font-size:22px;font-weight:800;color:var(--navy)}
-.stat-tile .tl{font-size:10.5px;color:var(--muted);font-weight:600;margin-top:4px}
-.stat-tile .td{font-size:10px;font-weight:700;margin-top:6px}
-.stat-tile .td.up{color:var(--green)}
-.stat-tile .td.flat{color:var(--muted)}
-.reports-panel{background:var(--surface);border:1.5px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:32px}
-.reports-panel table{width:100%;border-collapse:collapse;font-size:12px}
-.reports-panel th{padding:10px 16px;background:#f0f4fb;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;text-align:left;border-bottom:1.5px solid var(--border)}
-.reports-panel td{padding:10px 16px;border-bottom:1px solid #f0f4fb;color:var(--text)}
-.reports-panel tr:last-child td{border-bottom:none}
-.reports-panel .rn{font-weight:700}
-.reports-panel .rv{font-weight:800;color:var(--navy)}
-[data-theme='dark'] .reports-panel th{background:#1e293b}
-@media (max-width:900px){.stats-grid{grid-template-columns:repeat(2,1fr)}}
+:root{--navy:#00215C;--blue:#255CC1;--sky:#9acbfd;--bg:#f4f7fc;--surface:#fff;--border:#dde6f5;--text:#00215C;--muted:#5a7ab5;--muted2:#8aa4cc;--green:#1a9e5c;--red:#e03e3e;--accent:#e8743b;--soft:#f4f7fc;--font:'Inter',system-ui,sans-serif}
+[data-theme='dark']{--bg:#0f172a;--surface:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--muted2:#64748b;--soft:#162033;--navy:#e2e8f0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh}
+.page{max-width:1180px;margin:0 auto;padding:22px 28px 60px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:19px;font-weight:700}
+.sub{font-size:12px;color:var(--muted);margin-top:3px}
+.tools{display:flex;gap:8px;align-items:center}
+.btn{background:var(--surface);border:1.5px solid var(--border);border-radius:6px;padding:8px 12px;font:600 12px var(--font);color:var(--muted);cursor:pointer}
+.btn:hover{border-color:var(--blue);color:var(--blue)}
+.err{display:none;background:#fdf1f1;border:1px solid #f3c5c5;color:#b91c1c;border-radius:8px;padding:10px 14px;font-size:12px;margin-bottom:14px;align-items:center;justify-content:space-between;gap:12px}
+.err button{background:none;border:1px solid #b91c1c;color:#b91c1c;border-radius:5px;padding:4px 10px;font:600 11px var(--font);cursor:pointer}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:14px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:13px 15px}
+.kpi .l{font-size:10.5px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.kpi .v{font-size:22px;font-weight:700;margin-top:6px;letter-spacing:-.3px}
+.kpi .s{font-size:11px;color:var(--muted2);margin-top:3px;min-height:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:15px 18px;margin-bottom:14px}
+.ct{font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.ct small{font-size:10.5px;letter-spacing:0;text-transform:none;font-weight:400;color:var(--muted2)}
+.two{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+.bars{display:flex;align-items:flex-end;gap:3px;height:150px;border-bottom:1px solid var(--border);position:relative;margin-top:16px}
+.bar{flex:1;min-width:2px;background:var(--blue);opacity:.85;border-radius:2px 2px 0 0}
+.bar:hover{opacity:1}
+.bar.last{background:var(--accent);opacity:1}
+.axis{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted2);margin-top:5px}
+.ymax{position:absolute;top:-16px;left:0;font-size:10px;color:var(--muted2)}
+.fun{display:grid;grid-template-columns:78px 1fr 92px;gap:10px;align-items:center;margin-bottom:11px;font-size:12px}
+.fun .bg{height:6px;background:var(--soft);border-radius:3px;overflow:hidden}
+.fun .fg{height:100%;background:var(--blue);border-radius:3px}
+.fun .n{text-align:right;white-space:nowrap}
+.fun .n span{color:var(--muted2);font-size:11px;margin-left:4px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{padding:8px 10px;text-align:left;font-size:10.5px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--soft);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+th.r,td.r{text-align:right}
+tr.me td{background:var(--soft)}
+td.subj{max-width:420px;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--muted2)}
+.dot.on{background:var(--green)}
+.chip{font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;margin-left:6px}
+.chip.best{background:#e6f6ee;color:var(--green)}
+.chip.weak{background:#fdecec;color:var(--red)}
+.empty{color:var(--muted2);font-size:12px;padding:14px 0;text-align:center}
+.health{display:flex;flex-wrap:wrap;gap:6px 26px;font-size:12px}
+.health div span{color:var(--muted);margin-right:6px}
+.health div b{font-weight:700}
+.note{font-size:11px;color:var(--muted2);margin-top:4px;line-height:1.6}
+.scroll{overflow-x:auto}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}
+@media(max-width:560px){.kpis{grid-template-columns:repeat(2,1fr)}.page{padding:16px}}
 </style>
 <script>
 (function(){
@@ -43,127 +72,189 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:1
 </head>
 <body>
 <div class="page">
-  <div class="section-title">Overview</div>
-  <div class="stats-grid">
-    <div class="stat-tile"><div class="tv" id="st-contacts"><span class="spin"></span></div><div class="tl">Total Contacts</div></div>
-    <div class="stat-tile"><div class="tv" id="st-pool"><span class="spin"></span></div><div class="tl">In Automation Pool</div></div>
-    <div class="stat-tile"><div class="tv" id="st-sent-total"><span class="spin"></span></div><div class="tl">Emails Sent (All Time)</div></div>
-    <div class="stat-tile"><div class="tv" id="st-sent-today"><span class="spin"></span></div><div class="tl">Sent Today</div></div>
-    <div class="stat-tile"><div class="tv" id="st-opened"><span class="spin"></span></div><div class="tl">Opened</div><div class="td flat" id="st-open-rate"></div></div>
-    <div class="stat-tile"><div class="tv" id="st-clicked"><span class="spin"></span></div><div class="tl">Clicked</div><div class="td flat" id="st-click-rate"></div></div>
-    <div class="stat-tile"><div class="tv" id="st-failed"><span class="spin"></span></div><div class="tl">Failed Sends</div></div>
-    <div class="stat-tile"><div class="tv" id="st-unsub"><span class="spin"></span></div><div class="tl">Unsubscribed</div></div>
+  <div class="head">
+    <div>
+      <h1>Overview</h1>
+      <div class="sub" id="sub">Drip emails and conversions · IST</div>
+    </div>
+    <div class="tools">
+      <input type="date" id="f-from"/><input type="date" id="f-to"/>
+      <button class="btn" id="refresh" title="Reload">Refresh</button>
+    </div>
   </div>
 
-  <div class="section-title">Reports</div>
-  <div class="reports-panel">
-    <table>
-      <thead><tr><th>Metric</th><th>Value</th></tr></thead>
-      <tbody id="reports-body">
-        <tr><td class="rn">Automation engine</td><td class="rv" id="rp-engine">…</td></tr>
-        <tr><td class="rn">Pool — active</td><td class="rv" id="rp-pool-active">…</td></tr>
-        <tr><td class="rn">Pool — completed</td><td class="rv" id="rp-pool-done">…</td></tr>
-        <tr><td class="rn">Last automation run</td><td class="rv" id="rp-last-run">…</td></tr>
-        <tr><td class="rn">Email API</td><td class="rv" id="rp-api-status">…</td></tr>
-      </tbody>
-    </table>
+  <div class="err" id="err"><span id="err-msg"></span><button id="err-retry">Try again</button></div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l">Emails sent</div><div class="v" id="k-sent">—</div><div class="s" id="k-sent-s"></div></div>
+    <div class="kpi"><div class="l">Opens</div><div class="v" id="k-open">—</div><div class="s" id="k-open-s"></div></div>
+    <div class="kpi"><div class="l">Clicks</div><div class="v" id="k-click">—</div><div class="s" id="k-click-s"></div></div>
+    <div class="kpi"><div class="l">Applies</div><div class="v" id="k-apply">—</div><div class="s" id="k-apply-s"></div></div>
+    <div class="kpi"><div class="l">Converted</div><div class="v" id="k-conv">—</div><div class="s" id="k-conv-s"></div></div>
+    <div class="kpi"><div class="l">Median TAT</div><div class="v" id="k-tat">—</div><div class="s" id="k-tat-s"></div></div>
   </div>
+
+  <div class="two">
+    <div class="card">
+      <div class="ct">Emails sent per day <small id="chart-note">Hover a bar for opens and clicks</small></div>
+      <div id="chart"><div class="empty">Loading…</div></div>
+    </div>
+    <div class="card">
+      <div class="ct">Funnel <small>leads who joined</small></div>
+      <div id="funnel"><div class="empty">Loading…</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ct">Programs <small>all four, side by side</small></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Program</th><th>Engine</th><th class="r">Steps</th><th class="r">Leads</th><th class="r">Active</th><th class="r">Completed</th><th class="r">Removed</th><th class="r">Sent</th><th class="r">Open %</th><th class="r">Click %</th><th class="r">Converted</th><th class="r">Conv %</th></tr></thead>
+      <tbody id="prog"><tr><td colspan="12" class="empty">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <div class="ct">Emails ranked <small id="steps-note"></small></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Step</th><th>Subject</th><th class="r">Sent</th><th class="r">Open %</th><th class="r">Click %</th></tr></thead>
+      <tbody id="steps"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <div class="ct">Health</div>
+    <div class="health" id="health"><div><span>Loading…</span></div></div>
+  </div>
+
+  <div class="note">Email numbers count emails sent in the chosen dates. Leads, conversion and time to convert count leads who joined the drip in the chosen dates. Applies are always all-time. Drip emails only.</div>
 </div>
 
 <script>
-const SB='/api/sb';
-const KEY='proxy';
-const H={apikey:KEY,Authorization:`Bearer ${KEY}`,Prefer:'count=exact'};
-const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
-async function countOf(path){
-  try{
-    const r=await fetch(`${SB}/rest/v1/${path}`,{headers:{...H,'Range':'0-0'}});
-    return Number(r.headers.get('content-range')?.split('/')?.[1]||0);
-  }catch{return null;}
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = n => (n == null ? '—' : Number(n).toLocaleString('en-IN'));
+const API = '/api/email/automation/overview';
+// Latest-request-wins: an older, slower answer never overwrites a newer one.
+let _n = 0;
+const ttProd = () => { try { return localStorage.getItem('tt-product') || ''; } catch (e) { return ''; } };
+const dlabel = k => { const [y, m, d] = k.split('-').map(Number); return d + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m - 1]; };
+
+function clearAll() {
+  ['k-sent','k-open','k-click','k-apply','k-conv','k-tat'].forEach(id => $(id).textContent = '—');
+  ['k-sent-s','k-open-s','k-click-s','k-apply-s','k-conv-s','k-tat-s'].forEach(id => $(id).textContent = '');
+  $('chart').innerHTML = '<div class="empty">Loading…</div>';
+  $('funnel').innerHTML = '<div class="empty">Loading…</div>';
+  $('prog').innerHTML = '<tr><td colspan="12" class="empty">Loading…</td></tr>';
+  $('steps').innerHTML = '<tr><td colspan="5" class="empty">Loading…</td></tr>';
+  $('health').innerHTML = '<div><span>Loading…</span></div>';
+  $('err').style.display = 'none';
 }
-function fmt(n){return n===null?'—':n.toLocaleString();}
-function pct(n,d){return d?((n/d)*100).toFixed(1)+'%':'—';}
 
-async function loadProductStats(tp, ok){
-  try{
-    const d=await fetch('/api/email/automation/product-home?product='+encodeURIComponent(tp)).then(r=>r.json());
-    if(!ok()) return true; // a newer choice was made while this was loading: drop this answer
-    if(d.error) throw new Error(d.error);
-    set('st-contacts',fmt(d.contacts)); set('st-pool',fmt(d.pool_total));
-    set('st-sent-total',fmt(d.sent_total)); set('st-sent-today',fmt(d.sent_today));
-    set('st-opened',fmt(d.opened)); set('st-clicked',fmt(d.clicked)); set('st-failed',fmt(d.failed)); set('st-unsub',fmt(d.unsub));
-    set('st-open-rate', d.sent_total ? `${pct(d.opened,d.sent_total)} open rate` : '');
-    set('st-click-rate', d.sent_total ? `${pct(d.clicked,d.sent_total)} click rate` : '');
-    set('rp-pool-active',fmt(d.pool_active)); set('rp-pool-done',fmt(d.pool_done));
-    set('rp-engine', d.engine==='running' ? '🟢 Running' : '🔴 Not live');
-    set('rp-last-run', d.last_run_at ? new Date(d.last_run_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}) : '—');
-    try{
-      const ctrl=new AbortController();setTimeout(()=>ctrl.abort(),8000);
-      const r=await fetch('/api/email/health',{signal:ctrl.signal});const h=await r.json();
-      set('rp-api-status', h.live?'🟢 Live':'🔴 Down');
-    }catch{ set('rp-api-status','🔴 Down'); }
-    return true;
-  }catch(e){ return false; }
+function render(d) {
+  const e = d.email, c = d.conversion, ranged = !!(d.from || d.to);
+  $('sub').textContent = (d.product || 'All products') + ' · drip emails and conversions · IST';
+  $('k-sent').textContent = fmt(e.sent);
+  $('k-sent-s').textContent = ranged ? 'in the chosen dates' : 'all time';
+  $('k-open').textContent = fmt(e.opened);
+  $('k-open-s').textContent = e.open_rate + '% of sent';
+  $('k-click').textContent = fmt(e.clicked);
+  $('k-click-s').textContent = e.click_rate + '% of sent';
+  if (d.applies) {
+    $('k-apply').textContent = fmt(d.applies.applied);
+    $('k-apply-s').textContent = fmt(d.applies.applied_new) + ' new · all time';
+  } else { $('k-apply').textContent = 'n/a'; $('k-apply-s').textContent = 'No applies data for this view'; }
+  if (c) {
+    $('k-conv').textContent = fmt(c.converted);
+    $('k-conv-s').textContent = c.rate + '% of ' + fmt(d.pool.joined) + ' leads';
+    $('k-tat').textContent = c.median_tat_days == null ? '—' : c.median_tat_days + ' days';
+    $('k-tat-s').textContent = c.avg_tat_days == null ? '' : 'Average ' + c.avg_tat_days + ' days';
+  } else { $('k-conv').textContent = 'n/a'; $('k-conv-s').textContent = 'Payments data unavailable'; $('k-tat').textContent = 'n/a'; }
+
+  // sends per day
+  const rows = d.daily.rows, max = Math.max(1, ...rows.map(r => r.sent));
+  const lastIdx = rows.length - 1;
+  $('chart').innerHTML = '<div class="bars"><span class="ymax">' + fmt(max) + '</span>' + rows.map((r, i) =>
+    '<div class="bar' + (i === lastIdx ? ' last' : '') + '" style="height:' + Math.max(r.sent ? 2 : 0, r.sent / max * 100) + '%" title="' + dlabel(r.day) + ': ' + r.sent + ' sent, ' + r.opened + ' opened, ' + r.clicked + ' clicked"></div>').join('') +
+    '</div><div class="axis"><span>' + dlabel(rows[0].day) + '</span><span>' + dlabel(rows[Math.floor(lastIdx / 2)].day) + '</span><span>' + dlabel(rows[lastIdx].day) + '</span></div>';
+  $('chart-note').textContent = d.daily.truncated ? 'Showing the last 45 days of the range' : 'Hover a bar for opens and clicks';
+
+  // funnel
+  const f = d.funnel, base = f.in_drip;
+  const fs = [['In the drip', f.in_drip], ['Emailed', f.emailed], ['Opened', f.opened], ['Clicked', f.clicked], ['Paid', f.paid]];
+  $('funnel').innerHTML = base ? fs.map(([n, v]) => '<div class="fun"><div>' + n + '</div><div class="bg"><div class="fg" style="width:' + (v == null ? 0 : Math.max(v / base * 100, v ? 1 : 0)) + '%"></div></div><div class="n"><b>' + (v == null ? 'n/a' : fmt(v)) + '</b><span>' + (v == null ? '' : Math.round(v / base * 1000) / 10 + '%') + '</span></div></div>').join('') : '<div class="empty">No leads joined in these dates.</div>';
+
+  // programs
+  $('prog').innerHTML = d.programs.map(p => {
+    const cv = p.conversion;
+    return '<tr' + (p.product === d.product ? ' class="me"' : '') + '><td><b>' + esc(p.product) + '</b></td>' +
+      '<td><span class="dot' + (p.engine === 'running' ? ' on' : '') + '"></span>' + (p.engine === 'running' ? 'Running' : 'Stopped') + '</td>' +
+      '<td class="r">' + p.steps + '</td><td class="r">' + fmt(p.pool.joined) + '</td><td class="r">' + fmt(p.pool.active) + '</td><td class="r">' + fmt(p.pool.completed) + '</td><td class="r">' + fmt(p.pool.removed) + '</td>' +
+      '<td class="r">' + fmt(p.email.sent) + '</td><td class="r">' + p.email.open_rate + '%</td><td class="r">' + p.email.click_rate + '%</td>' +
+      '<td class="r">' + (cv ? fmt(cv.converted) : 'n/a') + '</td><td class="r">' + (cv ? cv.rate + '%' : 'n/a') + '</td></tr>';
+  }).join('');
+
+  // emails ranked
+  if (d.steps == null) {
+    $('steps-note').textContent = '';
+    $('steps').innerHTML = '<tr><td colspan="5" class="empty">Pick a product at the top to see its emails ranked.</td></tr>';
+  } else {
+    $('steps-note').textContent = 'Best and weakest need at least 50 sends';
+    $('steps').innerHTML = d.steps.length ? d.steps.map(s => '<tr><td>' + s.step + '</td><td class="subj" title="' + esc(s.subject) + '">' + esc(s.subject) +
+      (s.mark === 'best' ? '<span class="chip best">Best</span>' : s.mark === 'weakest' ? '<span class="chip weak">Weakest</span>' : '') + '</td>' +
+      '<td class="r">' + fmt(s.sent) + '</td><td class="r">' + s.open_rate + '%</td><td class="r">' + s.click_rate + '%</td></tr>').join('')
+      : '<tr><td colspan="5" class="empty">No emails sent in these dates.</td></tr>';
+  }
+
+  // health
+  const h = d.health;
+  const eng = d.product ? '<div><span>Engine</span><b>' + (h.engine === 'running' ? '🟢 Running' : '🔴 Stopped') + '</b></div>'
+    : '<div><span>Engines running</span><b>' + h.engines_running + ' of 4</b></div>';
+  $('health').innerHTML = '<div><span>Sent today</span><b>' + fmt(h.sent_today) + '</b></div>' +
+    '<div><span>Failed sends</span><b>' + fmt(h.failed) + '</b></div>' +
+    '<div><span>Unsubscribed (all time)</span><b>' + fmt(h.unsubscribed) + '</b></div>' + eng +
+    '<div><span>Last run</span><b>' + (h.last_run_at ? new Date(h.last_run_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—') + '</b></div>' +
+    '<div><span>Email API</span><b id="api-st">…</b></div>';
+  checkApi();
 }
-let _statsN=0;
-function clearStats(){
-  ['st-contacts','st-pool','st-sent-total','st-sent-today','st-opened','st-clicked','st-failed','st-unsub',
-   'rp-pool-active','rp-pool-done','rp-engine','rp-last-run'].forEach(id=>set(id,'—'));
-  set('st-open-rate',''); set('st-click-rate','');
+
+async function checkApi() {
+  try {
+    const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 8000);
+    const r = await fetch('/api/email/health', { signal: ctrl.signal }); const j = await r.json();
+    const el = $('api-st'); if (el) el.textContent = j.live ? '🟢 Live' : '🔴 Down';
+  } catch (e) { const el = $('api-st'); if (el) el.textContent = '🔴 Down'; }
 }
-async function loadStats(){
-  const my=++_statsN, ok=()=>my===_statsN;
-  let tp=''; try{ tp=localStorage.getItem('tt-product')||''; }catch(e){}
-  if(tp && await loadProductStats(tp, ok)) return;
-  if(!ok()) return;
-  const todayIST=new Date(Date.now()+330*60000).toISOString().split('T')[0];
-  const todayStartUTC=new Date(todayIST+'T00:00:00+05:30').toISOString();
 
-  const [contacts, poolTotal, poolActive, poolDone, sentTotal, sentToday, opened, clicked, failed, unsub] = await Promise.all([
-    countOf('email_contacts?select=created_at'),
-    countOf('email_automation_pool?select=id'),
-    countOf('email_automation_pool?select=id&status=eq.active'),
-    countOf('email_automation_pool?select=id&status=eq.completed'),
-    countOf('email_sends?select=id&status=eq.sent'),
-    countOf(`email_sends?select=id&status=eq.sent&sent_at=gte.${encodeURIComponent(todayStartUTC)}`),
-    countOf('email_sends?select=id&opened_at=not.is.null'),
-    countOf('email_sends?select=id&clicked_at=not.is.null'),
-    countOf('email_sends?select=id&status=eq.failed'),
-    countOf('email_unsubscribes?select=email'),
-  ]);
-  if(!ok()) return;
-
-  set('st-contacts', fmt(contacts));
-  set('st-pool', fmt(poolTotal));
-  set('st-sent-total', fmt(sentTotal));
-  set('st-sent-today', fmt(sentToday));
-  set('st-opened', fmt(opened));
-  set('st-clicked', fmt(clicked));
-  set('st-failed', fmt(failed));
-  set('st-unsub', fmt(unsub));
-  set('st-open-rate', sentTotal ? `${pct(opened,sentTotal)} open rate` : '');
-  set('st-click-rate', sentTotal ? `${pct(clicked,sentTotal)} click rate` : '');
-
-  set('rp-pool-active', fmt(poolActive));
-  set('rp-pool-done', fmt(poolDone));
-
-  try{
-    const r=await fetch(`${SB}/rest/v1/email_automation_state?select=status,last_run_at&id=eq.default`,{headers:H});
-    const d=await r.json();
-    if(!ok()) return;
-    const s=d && d[0];
-    set('rp-engine', s ? (s.status==='running' ? '🟢 Running' : '🔴 Stopped') : '—');
-    set('rp-last-run', s && s.last_run_at ? new Date(s.last_run_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}) : '—');
-  }catch{ set('rp-engine','—'); set('rp-last-run','—'); }
-
-  try{
-    const ctrl=new AbortController();setTimeout(()=>ctrl.abort(),8000);
-    const r=await fetch('/api/email/health',{signal:ctrl.signal});const d=await r.json();
-    set('rp-api-status', d.live?'🟢 Live':'🔴 Down');
-  }catch{ set('rp-api-status','🔴 Down'); }
+async function load() {
+  const my = ++_n, ok = () => my === _n;
+  clearAll();
+  const p = new URLSearchParams();
+  if (ttProd()) p.set('product', ttProd());
+  if ($('f-from').value) p.set('from', $('f-from').value);
+  if ($('f-to').value) p.set('to', $('f-to').value);
+  try {
+    const r = await fetch(API + '?' + p.toString(), { credentials: 'same-origin' });
+    const d = await r.json().catch(() => ({}));
+    if (!ok()) return;
+    if (!r.ok || d.error) throw new Error(d.error || ('HTTP ' + r.status));
+    render(d);
+  } catch (e) {
+    if (!ok()) return;
+    $('err-msg').textContent = "Couldn't load, try again. (" + e.message + ")";
+    $('err').style.display = 'flex';
+    $('chart').innerHTML = $('funnel').innerHTML = '<div class="empty">Couldn\'t load.</div>';
+    $('prog').innerHTML = '<tr><td colspan="12" class="empty">Couldn\'t load.</td></tr>';
+    $('steps').innerHTML = '<tr><td colspan="5" class="empty">Couldn\'t load.</td></tr>';
+    $('health').innerHTML = '<div><span>Couldn\'t load.</span></div>';
+  }
 }
-window.TTProductChanged=()=>{clearStats();loadStats();};
-window.onload=loadStats;
+
+TTDatePicker.range($('f-from'), $('f-to'), { emptyLabel: 'All time' });
+$('f-to').addEventListener('change', load);
+$('refresh').onclick = load;
+$('err-retry').onclick = load;
+window.TTProductChanged = () => load();
+window.onload = load;
 </script>
 </body>
 </html>

@@ -9,6 +9,9 @@
     },
     "pages/api/whatsapp/webhook.js": {
       "maxDuration": 300
+    },
+    "pages/api/email/automation/overview.js": {
+      "maxDuration": 60
     }
   }
 }
