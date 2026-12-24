@@ -161,7 +161,9 @@ let offset = 0, total = 0, debTimer;
 window.TTProductChanged=()=>{offset=0;loadContacts();};
 function debounceLoad(){clearTimeout(debTimer);debTimer=setTimeout(()=>{offset=0;loadContacts();},400);}
 
+let _cN=0;
 async function loadContacts(){
+  const my=++_cN, ok=()=>my===_cN; // latest request wins
   const stage = document.getElementById('stage-filter').value;
   const search = document.getElementById('search').value.trim();
   let url = `/api/email/contacts?limit=${LIMIT}&offset=${offset}`;
@@ -170,9 +172,13 @@ async function loadContacts(){
   try{ const tp=localStorage.getItem('tt-product'); if(tp) url+=`&product=${encodeURIComponent(tp)}`; }catch(e){}
   const tbody = document.getElementById('table-body');
   tbody.innerHTML=`<tr><td colspan="14" style="text-align:center;padding:30px;color:var(--muted)"><span class="spin"></span>Loading...</td></tr>`;
+  document.getElementById('count').textContent='Loading...';
+  document.getElementById('pg-info').textContent='';
   try{
     const r=await fetch(url);
     const d=await r.json();
+    if(!ok()) return;
+    if(d.error) throw new Error(d.error);
     total=parseInt(d.total)||0;
     document.getElementById('count').textContent=`${total.toLocaleString()} contacts`;
     document.getElementById('pg-info').textContent=`Showing ${offset+1}–${Math.min(offset+LIMIT,total)} of ${total.toLocaleString()}`;
@@ -195,7 +201,7 @@ async function loadContacts(){
       <td style="font-weight:700;color:var(--red)">${c.emails_bounced||0}</td>
       <td>${c.is_unsubscribed?'<span class="badge badge-no">Unsubscribed</span>':'—'}</td>
     </tr>`).join('');
-  }catch(e){tbody.innerHTML=`<tr><td colspan="14" style="text-align:center;color:var(--red);padding:30px">Error: ${e.message}</td></tr>`;}
+  }catch(e){ if(!ok()) return; document.getElementById('count').textContent='Couldn\'t load'; tbody.innerHTML=`<tr><td colspan="14" style="text-align:center;color:var(--red);padding:30px">Couldn't load, try again. (${esc(e.message)})</td></tr>`;}
 }
 
 async function syncContacts(){

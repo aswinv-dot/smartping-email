@@ -119,6 +119,9 @@ const fmt = (iso, dateOnly) => {
   return date + ' ' + d.toLocaleTimeString('en-GB', {timeZone:'Asia/Kolkata', hour:'2-digit', minute:'2-digit', hour12:false});
 };
 const $ = id => document.getElementById(id);
+// Latest-request-wins: every load asks for a ticket, and an older, slower answer is thrown away.
+const _tk = {};
+const tick = k => { const n = (_tk[k] || 0) + 1; _tk[k] = n; return () => _tk[k] === n; };
 const ttProd = () => { try { return localStorage.getItem('tt-product') || ''; } catch (e) { return ''; } };
 const cq = () => { const p = new URLSearchParams(); if ($('f-month').value) p.set('month', $('f-month').value); if (ttProd()) p.set('product', ttProd()); return p; };
 window.TTProductChanged = () => { loadFunnel(); loadPaid(); loadCohorts(); };
@@ -132,9 +135,12 @@ async function get(params) {
 const pct = (n, d) => d > 0 ? (Math.round(n / d * 1000) / 10) + '%' : '–';
 
 async function loadFunnel() {
+  const ok = tick('funnel');
+  $('funnel').innerHTML = 'Loading…'; $('paid-tiles').innerHTML = ''; $('funnel-hint').textContent = '';
   try {
     const p = qs(); p.set('mode', 'funnel');
     const d = await get(p), f = d.funnel;
+    if (!ok()) return;
     const steps = [['Leads in the drip', f.in_pool], ['Got an email', f.emailed], ['Delivered', f.delivered], ['Opened', f.opened], ['Clicked', f.clicked], ['Paid', f.paid]];
     $('funnel').innerHTML = steps.map(([name, n], i) => `
       <div class="fun-row"><div class="fun-name">${name}</div>
@@ -147,13 +153,16 @@ async function loadFunnel() {
       tile(ps.clicked_before_paying, 'Clicked before paying'), tile(ps.opened_within_48h_before_paying, 'Opened in last 48h before paying'),
     ].join('');
     $('funnel-hint').textContent = `Still in the drip: ${s.active} · Finished all steps: ${s.completed} · Removed because paid: ${s.removed_paid} · Removed bounced: ${s.removed_bounced} · Blocked address: ${s.removed_blocked} · Removed other (unsubscribed / by hand): ${s.removed_other}` + (ps.paid_before_entry ? ` · ${ps.paid_before_entry} more had already paid before joining (not counted as paid above).` : '');
-  } catch (e) { $('funnel').innerHTML = `<div class="err">Could not load funnel: ${esc(e.message)}</div>`; $('paid-tiles').innerHTML = ''; }
+  } catch (e) { if (!ok()) return; $('funnel').innerHTML = `<div class="err">Couldn't load the funnel, try again. (${esc(e.message)})</div>`; $('paid-tiles').innerHTML = ''; }
 }
 
 async function loadPaid() {
+  const ok = tick('paid');
+  $('paid-wrap').innerHTML = 'Loading…'; $('paid-count').textContent = '';
   try {
     const p = qs(); p.set('mode', 'paid');
     const d = await get(p);
+    if (!ok()) return;
     $('paid-count').textContent = '(' + d.count + ')';
     if (!d.leads.length) { $('paid-wrap').innerHTML = '<div class="hint">No paid leads in this range.</div>'; return; }
     $('paid-wrap').innerHTML = `<table><thead><tr><th>Lead</th><th>Attended</th><th>Paid</th><th>Emails before</th><th>Opened / clicked before</th><th>Last open before paying</th><th>Last click before paying</th><th>Emails after</th></tr></thead><tbody>` +
@@ -166,16 +175,19 @@ async function loadPaid() {
         <td>${l.last_click_step != null ? 'Email ' + l.last_click_step + ' · ' + l.last_click_hours_before + ' h before' : 'none'}</td>
         <td>${l.emails_after}</td></tr>`).join('') + '</tbody></table>';
     $('paid-wrap').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { showLead({ id: tr.dataset.id }); $('journey').scrollIntoView({ behavior: 'smooth' }); });
-  } catch (e) { $('paid-wrap').innerHTML = `<div class="err">Could not load paid leads: ${esc(e.message)}</div>`; }
+  } catch (e) { if (!ok()) return; $('paid-wrap').innerHTML = `<div class="err">Couldn't load paid leads, try again. (${esc(e.message)})</div>`; }
 }
 
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const monthName = m => { const [y, mm] = String(m).split('-'); return MON[Number(mm) - 1] + ' ' + y; };
 let cohortsReady = false;
 async function loadCohorts() {
+  const ok = tick('cohorts');
+  $('coh-wrap').innerHTML = 'Loading…';
   try {
     const cp = cq(); cp.set('mode', 'cohorts');
     const d = await get(cp);
+    if (!ok()) return;
     if (!d.enabled) { $('coh-filters').style.display = 'none'; $('coh-card').style.display = 'none'; return; }
     if (!cohortsReady) {
       $('f-month').innerHTML = '<option value="">All months</option>' + d.months.map(m => `<option value="${esc(m)}">${esc(monthName(m))}</option>`).join('');
@@ -186,7 +198,7 @@ async function loadCohorts() {
     $('coh-wrap').innerHTML = d.rows.length
       ? `<table><thead><tr><th>Cohort</th><th class="num">Attended</th><th class="num">In drip</th><th class="num">Opened</th><th class="num">Clicked</th><th class="num">Paid</th><th class="num">Conversion</th></tr></thead><tbody>${d.rows.map(tr).join('')}<tr class="tot"><td>All rows shown</td><td class="num">${d.totals.attended}</td><td class="num">${d.totals.in_drip}</td><td class="num">${d.totals.opened}</td><td class="num">${d.totals.clicked}</td><td class="num">${d.totals.paid}</td><td class="num">${pc(d.totals.paid, d.totals.attended)}</td></tr></tbody></table>`
       : '<div class="hint">No attendees in this cohort.</div>';
-  } catch (e) { $('coh-card').style.display = ''; $('coh-wrap').innerHTML = `<div class="err">Could not load cohorts: ${esc(e.message)}</div>`; }
+  } catch (e) { if (!ok()) return; $('coh-card').style.display = ''; $('coh-wrap').innerHTML = `<div class="err">Couldn't load cohorts, try again. (${esc(e.message)})</div>`; }
 }
 
 function pills(e) {
@@ -216,11 +228,13 @@ function renderJourney(d) {
   $('journey').innerHTML = `<div class="sec">${esc(L.name || '')} · ${esc(L.email)} · lead ${esc(L.lead_id || '–')}</div>${sum}<div class="tl">${ev}</div>`;
 }
 async function showLead(by) {
+  const ok = tick('lead');
   $('matches').innerHTML = ''; $('journey').innerHTML = 'Loading…';
   try {
     const p = new URLSearchParams({ mode: 'lead' });
     if (by.id) p.set('id', by.id); else p.set('q', by.q);
     const d = await get(p);
+    if (!ok()) return;
     if (d.matches) {
       $('journey').innerHTML = '';
       if (!d.matches.length) { $('journey').innerHTML = '<div class="hint">No lead found in the drip with that email, id or name.</div>'; return; }
@@ -229,7 +243,7 @@ async function showLead(by) {
       return;
     }
     renderJourney(d);
-  } catch (e) { $('journey').innerHTML = `<div class="err">Could not load journey: ${esc(e.message)}</div>`; }
+  } catch (e) { if (!ok()) return; $('journey').innerHTML = `<div class="err">Couldn't load the journey, try again. (${esc(e.message)})</div>`; }
 }
 
 TTDatePicker.range($('f-from'), $('f-to'), { emptyLabel: 'All leads' });

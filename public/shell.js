@@ -145,9 +145,11 @@
       let connected = null, notLive = false;
       const checkLive = () => {
         notLive = false;
-        if (!cur) { renderNote(); return; }
+        renderNote(); // clear the old "not live" note at once, do not wait for the answer
+        if (!cur) return;
+        const asked = cur;
         fetch('/api/email/automation/product-emails?product=' + encodeURIComponent(cur), { credentials: 'same-origin' })
-          .then(r => r.json()).then(d => { notLive = d.live === false; renderNote(); }).catch(() => {});
+          .then(r => r.json()).then(d => { if (asked !== cur) return; notLive = d.live === false; renderNote(); }).catch(() => {});
       };
       const bar = document.createElement('div');
       bar.className = 'shell-product';

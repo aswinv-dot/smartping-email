@@ -147,10 +147,11 @@ async function campCtl(id, action) {
   } catch (e) { alert(e.message); }
 }
 
-async function load() {
+async function _load(ok) {
   loadLive();
   // Fetch drafts for names
   const dr = await fetch('/api/email/drafts').then(r=>r.json());
+  if (!ok()) return;
   const draftMap = {};
   (dr.drafts||[]).forEach(d=>draftMap[d.id]=d.campaign_name||'Untitled');
 
@@ -164,6 +165,7 @@ async function load() {
     rows.push(...page);
     if (page.length < PAGE) break;
   }
+  if (!ok()) return;
 
   // Product filter: keep only the sends to that product's drip leads
   let prodSet = null;
@@ -171,9 +173,11 @@ async function load() {
     const tp = localStorage.getItem('tt-product');
     if (tp) { const pe = await fetch('/api/email/automation/product-emails?product=' + encodeURIComponent(tp)).then(r=>r.json()); if (pe.emails) prodSet = new Set(pe.emails); }
   } catch(e) {}
+  if (!ok()) return;
   if (prodSet) { const keep = rows.filter(r => prodSet.has(String(r.email||'').toLowerCase())); rows.length = 0; rows.push(...keep); }
   const unsubR = await fetch(`${SB}/rest/v1/email_unsubscribes?select=email`, {headers:sbH});
   const unsubSet = new Set((await unsubR.json()).map(u=>u.email?.toLowerCase()));
+  if (!ok()) return;
 
   if (!Array.isArray(rows)||!rows.length) {
     document.getElementById('tbody').innerHTML='<tr><td colspan="8" class="empty">No campaigns sent yet</td></tr>';
@@ -230,6 +234,14 @@ function closeDetail(){document.getElementById('detail-panel').style.display='no
 function pct(a,b){return b?`(${Math.round(a/b*100)}%)`:'(0%)';}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 
+// Latest-request-wins: an older, slower answer never overwrites a newer one.
+let _loadN = 0;
+async function load() {
+  const my = ++_loadN, ok = () => my === _loadN;
+  document.getElementById('tbody').innerHTML = '<tr><td colspan="8" class="empty"><span class="spin"></span>Loading...</td></tr>';
+  try { await _load(ok); }
+  catch (e) { if (ok()) document.getElementById('tbody').innerHTML = '<tr><td colspan="8" class="empty" style="color:var(--red)">Couldn\'t load, try again.</td></tr>'; }
+}
 window.TTProductChanged=()=>load();
 window.onload=load;
 setInterval(loadLive, 10000);

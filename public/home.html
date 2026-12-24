@@ -84,9 +84,10 @@ async function countOf(path){
 function fmt(n){return n===null?'—':n.toLocaleString();}
 function pct(n,d){return d?((n/d)*100).toFixed(1)+'%':'—';}
 
-async function loadProductStats(tp){
+async function loadProductStats(tp, ok){
   try{
     const d=await fetch('/api/email/automation/product-home?product='+encodeURIComponent(tp)).then(r=>r.json());
+    if(!ok()) return true; // a newer choice was made while this was loading: drop this answer
     if(d.error) throw new Error(d.error);
     set('st-contacts',fmt(d.contacts)); set('st-pool',fmt(d.pool_total));
     set('st-sent-total',fmt(d.sent_total)); set('st-sent-today',fmt(d.sent_today));
@@ -104,9 +105,17 @@ async function loadProductStats(tp){
     return true;
   }catch(e){ return false; }
 }
+let _statsN=0;
+function clearStats(){
+  ['st-contacts','st-pool','st-sent-total','st-sent-today','st-opened','st-clicked','st-failed','st-unsub',
+   'rp-pool-active','rp-pool-done','rp-engine','rp-last-run'].forEach(id=>set(id,'—'));
+  set('st-open-rate',''); set('st-click-rate','');
+}
 async function loadStats(){
+  const my=++_statsN, ok=()=>my===_statsN;
   let tp=''; try{ tp=localStorage.getItem('tt-product')||''; }catch(e){}
-  if(tp && await loadProductStats(tp)) return;
+  if(tp && await loadProductStats(tp, ok)) return;
+  if(!ok()) return;
   const todayIST=new Date(Date.now()+330*60000).toISOString().split('T')[0];
   const todayStartUTC=new Date(todayIST+'T00:00:00+05:30').toISOString();
 
@@ -122,6 +131,7 @@ async function loadStats(){
     countOf('email_sends?select=id&status=eq.failed'),
     countOf('email_unsubscribes?select=email'),
   ]);
+  if(!ok()) return;
 
   set('st-contacts', fmt(contacts));
   set('st-pool', fmt(poolTotal));
@@ -140,6 +150,7 @@ async function loadStats(){
   try{
     const r=await fetch(`${SB}/rest/v1/email_automation_state?select=status,last_run_at&id=eq.default`,{headers:H});
     const d=await r.json();
+    if(!ok()) return;
     const s=d && d[0];
     set('rp-engine', s ? (s.status==='running' ? '🟢 Running' : '🔴 Stopped') : '—');
     set('rp-last-run', s && s.last_run_at ? new Date(s.last_run_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}) : '—');
@@ -151,7 +162,7 @@ async function loadStats(){
     set('rp-api-status', d.live?'🟢 Live':'🔴 Down');
   }catch{ set('rp-api-status','🔴 Down'); }
 }
-window.TTProductChanged=()=>loadStats();
+window.TTProductChanged=()=>{clearStats();loadStats();};
 window.onload=loadStats;
 </script>
 </body>

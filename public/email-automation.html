@@ -269,7 +269,8 @@ function flash(id, txt, type){ const el=document.getElementById(id); el.textCont
 
 // ── DRAFTS ───────────────────────────────────────────────────
 async function loadDrafts(){
-  try{ const r=await fetch(DRAFTS_API+pq('?')); const d=await r.json(); drafts=d.drafts||[]; }catch(e){ drafts=[]; }
+  const ok = tick('drafts');
+  try{ const r=await fetch(DRAFTS_API+pq('?')); const d=await r.json(); if(ok()) drafts=d.drafts||[]; }catch(e){ if(ok()) drafts=[]; }
 }
 
 // ── SEQUENCE ─────────────────────────────────────────────────
@@ -309,8 +310,10 @@ async function saveSequence(){
 
 // ── ENGINE ───────────────────────────────────────────────────
 async function loadStatus(){
+  const ok = tick('status');
   try{
     const r = await fetch(STATUS_API + pq('?')); const d = await r.json();
+    if(!ok()) return;
     lastEngines = d.engines || [];
     const ep = document.getElementById('engine-product'); if(ep) ep.textContent = '· '+(d.product||effProduct());
     renderEngines(d);
@@ -325,8 +328,16 @@ async function loadStatus(){
     document.getElementById('stat-mb-added').textContent = d.state.last_sync_added ?? '—';
     document.getElementById('stat-mb-synced').textContent = d.state.last_sync_at ? new Date(d.state.last_sync_at).toLocaleString('en-IN') : 'Never — start the engine or hit Run Now';
     sequenceSteps = (d.sequence||[]).map(s=>({draft_id:s.draft_id, delay_days:s.delay_days}));
-  }catch(e){}
+  }catch(e){
+    if(ok()){
+      const bad = '<div class="empty-box" style="color:#b91c1c">Couldn\'t load, try again.</div>';
+      const t = document.getElementById('engine-table'); if(t) t.innerHTML = bad;
+      document.getElementById('seq-list').innerHTML = bad;
+    }
+    return;
+  }
   await loadDrafts(); // always refresh, so new template versions appear in the step dropdowns; ensure drafts are in hand before rendering, so saved draft_ids resolve to their <option>
+  if(!ok()) return;
   renderSequence();
 }
 async function controlEngineFor(product, action){
@@ -420,10 +431,36 @@ async function runNow(){
 // ── ANALYTICS ────────────────────────────────────────────────
 const ttProd = () => { try { return localStorage.getItem('tt-product') || ''; } catch (e) { return ''; } };
 const ttq = (sep) => { const p = ttProd(); return p ? sep + 'product=' + encodeURIComponent(p) : ''; };
-window.TTProductChanged = () => { sequenceSteps = []; loadStatus(); loadAnalytics(); loadPool(); loadConversion(); loadDaily(); };
+// Latest-request-wins: every load asks for a ticket, and an older, slower answer is thrown away.
+const _tk = {};
+const tick = k => { const n = (_tk[k] || 0) + 1; _tk[k] = n; return () => _tk[k] === n; };
+const loadingRow = cols => '<tr><td colspan="' + cols + '"><div class="empty-box">Loading...</div></td></tr>';
+const failRow = cols => '<tr><td colspan="' + cols + '"><div class="empty-box" style="color:#b91c1c">Couldn\'t load, try again.</div></td></tr>';
+// When the product changes, empty everything at once so the old product's numbers never stay on screen.
+function clearForProduct(){
+  const g = id => document.getElementById(id);
+  ['stat-active','stat-completed','stat-sent-today','stat-steps','stat-mb-matched','stat-mb-added','stat-mb-synced',
+   'cv-original','cv-active','cv-converted','cv-rate','cv-tat','cv-median','cv-entry','cv-rev',
+   'mv-tracked','mv-same','mv-changed','mv-untracked'].forEach(id => { const e = g(id); if(e) e.textContent = '—'; });
+  const b = g('engine-badge'); if(b){ b.textContent = '—'; b.className = 'badge'; }
+  const nl = g('not-live'); if(nl) nl.style.display = 'none';
+  const ep = g('engine-product'); if(ep) ep.textContent = '';
+  const et = g('engine-table'); if(et) et.innerHTML = '<div class="empty-box">Loading...</div>';
+  g('seq-list').innerHTML = '<div class="empty-box">Loading...</div>';
+  g('analytics-tbody').innerHTML = loadingRow(12);
+  g('analytics-hint').textContent = '';
+  g('pool-tbody').innerHTML = loadingRow(10);
+  g('pool-count').textContent = 'Loading...';
+  g('move-tbody').innerHTML = loadingRow(3);
+  g('cv-tbody').innerHTML = loadingRow(4);
+  poolData = [];
+}
+window.TTProductChanged = () => { sequenceSteps = []; clearForProduct(); loadStatus(); loadAnalytics(); loadPool(); loadConversion(); loadDaily(); };
 async function loadAnalytics(){
+  const ok = tick('analytics');
   try{
     const r = await fetch(ANALYTICS_API + ttq('?')); const d = await r.json();
+    if(!ok()) return;
     if(d.error) throw new Error(d.error);
     const rows = d.steps||[];
     document.getElementById('analytics-tbody').innerHTML = rows.length ? rows.map(s=>`
@@ -445,7 +482,9 @@ async function loadAnalytics(){
     document.getElementById('analytics-hint').textContent = rows.length
       ? `Overall: ${t.sent||0} sent · ${t.delivered_rate||0}% delivered · ${t.open_rate||0}% opened · ${t.click_rate||0}% clicked${t.applied != null ? " · " + t.applied + " applied (" + t.applied_new + " new)" : ""}. Rates are of sends, not of the pool.`
       : '';
-  }catch(e){}
+  }catch(e){
+    if(ok()){ document.getElementById('analytics-tbody').innerHTML = failRow(12); document.getElementById('analytics-hint').textContent = ''; }
+  }
 }
 
 // ── POOL ─────────────────────────────────────────────────────
@@ -454,8 +493,11 @@ let poolLimit = 200;
 const dash = (a, b) => [a, b].filter(Boolean).join(' / ') || '—';
 
 async function loadPool(){
+  const ok = tick('pool');
   try{
     const r = await fetch(POOL_API + ttq('?')); const d = await r.json();
+    if(!ok()) return;
+    if(d.error) throw new Error(d.error);
     poolData = d.pool || [];
     const c = d.counts || {};
     document.getElementById('pool-count').textContent = `${c.active||0} active · ${c.completed||0} completed · ${c.removed||0} removed · ${d.total} total`;
@@ -466,7 +508,9 @@ async function loadPool(){
     sel.innerHTML = '<option value="">All current stages</option>' + stages.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
     sel.value = stages.includes(keep) ? keep : '';
     renderPool(); renderMovement();
-  }catch(e){}
+  }catch(e){
+    if(ok()){ document.getElementById('pool-tbody').innerHTML = failRow(10); document.getElementById('pool-count').textContent = 'Couldn\'t load'; document.getElementById('move-tbody').innerHTML = failRow(3); }
+  }
 }
 
 function renderPool(){
@@ -528,8 +572,10 @@ async function removeFromPool(email){
 }
 
 async function loadConversion(){
+  const ok = tick('conversion');
   try{
     const r = await fetch('/api/email/automation/conversion' + ttq('?')); const d = await r.json();
+    if(!ok()) return;
     if(d.error) throw new Error(d.error);
     const c = d.counts||{};
     const set = (id,v)=>{ document.getElementById(id).textContent = v; };
@@ -540,7 +586,7 @@ async function loadConversion(){
     set('cv-rev', d.revenue_ex_gst ? '₹'+Number(d.revenue_ex_gst).toLocaleString('en-IN') : '—');
     const rows = d.by_initial_status||[];
     document.getElementById('cv-tbody').innerHTML = rows.length ? rows.map(x=>`<tr><td>${esc(x.status)}</td><td>${x.total}</td><td>${x.converted}</td><td>${x.rate}%</td></tr>`).join('') : '<tr><td colspan="4"><div class="empty-box">No pool leads yet.</div></td></tr>';
-  }catch(e){ const h=document.getElementById('cv-hint'); if(h) h.textContent='Could not load conversion: '+e.message; }
+  }catch(e){ if(!ok()) return; document.getElementById('cv-tbody').innerHTML = failRow(4); const h=document.getElementById('cv-hint'); if(h) h.textContent='Could not load conversion: '+e.message; }
 }
 loadConversion();
 
@@ -641,15 +687,17 @@ function dailyLabel(ymd){
 async function loadDaily(){
   const el = document.getElementById('daily-date'); if(!el.value) el.value = dailyYesterday();
   const tb = document.getElementById('daily-tbody'); tb.innerHTML = '<tr><td colspan="7"><div class="empty-box">Loading...</div></td></tr>';
+  const ok = tick('daily');
   try{
     const r = await fetch('/api/email/automation/daily?date=' + encodeURIComponent(el.value) + ttq('&')); const d = await r.json();
+    if(!ok()) return;
     if(d.error) throw new Error(d.error);
     const rows = d.rows || [];
     tb.innerHTML = rows.length
       ? rows.map(x => '<tr><td>Step '+x.step+'</td><td>'+esc(dailyLabel(x.added_on))+'</td><td>'+x.total+'</td><td>'+x.sent+'</td><td>'+x.delivered+'</td><td>'+x.failed+'</td><td>'+x.removed+'</td></tr>').join('')
         + '<tr style="font-weight:700"><td>All steps</td><td>—</td><td>'+d.totals.total+'</td><td>'+d.totals.sent+'</td><td>'+d.totals.delivered+'</td><td>'+d.totals.failed+'</td><td>'+d.totals.removed+'</td></tr>'
       : '<tr><td colspan="7"><div class="empty-box">No automation emails on '+esc(dailyLabel(d.date))+'.</div></td></tr>';
-  }catch(e){ tb.innerHTML = '<tr><td colspan="7"><div class="empty-box" style="color:#b91c1c">Could not load: '+esc(e.message)+'</div></td></tr>'; }
+  }catch(e){ if(ok()) tb.innerHTML = '<tr><td colspan="7"><div class="empty-box" style="color:#b91c1c">Couldn\'t load, try again. ('+esc(e.message)+')</div></td></tr>'; }
 }
 TTDatePicker.single(document.getElementById('daily-date'), { emptyLabel: 'Pick a date' });
 loadDaily();

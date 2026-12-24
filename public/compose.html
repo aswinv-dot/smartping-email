@@ -220,11 +220,17 @@ let htmlMode = false;
 let stepInfo = [];        // drip steps: live template + version labels
 let versionDraftIds = []; // templates that are already a drip version (never edited in place)
 
-async function loadStepInfo() {
+// Latest-request-wins: every load asks for a ticket, and an older, slower answer is thrown away.
+const _tk = {};
+const tick = k => { const n = (_tk[k] || 0) + 1; _tk[k] = n; return () => _tk[k] === n; };
+async function loadStepInfo(clear) {
+  const ok = tick('steps');
   try {
     let prod = 'Opportunity Card'; try { prod = localStorage.getItem('tt-product') || prod; } catch (e) {}
+    if (clear) { stepInfo = []; document.getElementById('use-step').innerHTML = '<option value="">Loading...</option>'; }
     const r = await fetch('/api/email/automation/step-template?product=' + encodeURIComponent(prod));
     const d = await r.json();
+    if (!ok()) return;
     stepInfo = d.steps || [];
     versionDraftIds = d.version_draft_ids || [];
     const sel = document.getElementById('use-step');
@@ -233,7 +239,7 @@ async function loadStepInfo() {
       `<option value="${s.step_number}">Step ${s.step_number} (live ${esc(s.version_label || '')})</option>`).join('');
     sel.value = keep;
     syncStepSelect();
-  } catch(e) {}
+  } catch(e) { if (ok()) document.getElementById('use-step').innerHTML = '<option value="">Couldn\'t load steps, try again</option>'; }
 }
 function liveStepOf(id) { return stepInfo.find(s => id && String(s.draft_id) === String(id)); }
 function syncStepSelect() {
@@ -254,6 +260,7 @@ async function nextDraftName() {
   try {
     const r = await fetch(API + '?product=' + encodeURIComponent(prod));
     const d = await r.json();
+    if ((ttProd() || 'Opportunity Card') !== prod) return ''; // product changed while loading
     const own = new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)', 'i');
     const old = /^Drip[_\s-]*(\d+)/i;
     let max = 0;
@@ -283,9 +290,11 @@ function sortDrafts(arr) {
 
 async function loadDrafts() {
   const list = document.getElementById('drafts-list');
+  const ok = tick('drafts');
   try {
     const r = await fetch(API + (ttProd() ? '?product=' + encodeURIComponent(ttProd()) : ''));
     const d = await r.json();
+    if (!ok()) return;
     if (!d.drafts || !d.drafts.length) { list.innerHTML = '<div class="empty-drafts">No drafts yet' + (ttProd() ? ' for ' + esc(ttProd()) : '') + '</div>'; return; }
     list.innerHTML = sortDrafts(d.drafts).map(dr => `
       <div class="draft-item ${dr.id===currentId?'active':''}" onclick="loadDraft('${dr.id}')">
@@ -295,7 +304,8 @@ async function loadDrafts() {
       </div>
     `).join('');
   } catch(e) {
-    list.innerHTML = `<div class="empty-drafts" style="color:var(--red)">Error: ${e.message}</div>`;
+    if (!ok()) return;
+    list.innerHTML = `<div class="empty-drafts" style="color:var(--red)">Couldn't load, try again. (${esc(e.message)})</div>`;
   }
 }
 
@@ -640,7 +650,10 @@ function showMsg(txt, type) {
   setTimeout(() => el.textContent = '', 4000);
 }
 
-window.TTProductChanged = () => { newDraft(); loadStepInfo(); };
+window.TTProductChanged = () => {
+  document.getElementById('drafts-list').innerHTML = '<div class="empty-drafts">Loading...</div>'; // old product's drafts go at once
+  newDraft(); loadStepInfo(true);
+};
 window.onload = () => { loadDrafts(); loadStepInfo(); updatePreview(); };
 </script>
 <script>
