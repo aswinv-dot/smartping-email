@@ -173,12 +173,27 @@ function istDateKey(v) {
 //     their status — are never re-added or reset (on_conflict do nothing).
 //  2. REFRESH — for every lead already in the pool who appears in the card,
 //     current_status / current_stage are updated to what the card says now.
+// SENDER NAME: each email goes out under the lead's BDE name (from the card's `bde` column).
+// No BDE name, or a name containing dummy / bde / virtual / counsel(l)or -> the fallback name. Needs the pool column bde_name
+// (bde_names.sql); until it exists, the draft's own sender name is used, as before.
+const FALLBACK_SENDER = 'TerraTern Immigration';
+function cleanBde(v) {
+  const t = String(v == null ? '' : v).replace(/[<>"\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!t || /^(null|none|n\/a|-|—)$/i.test(t) || /dummy|bde|virtual|counsel/i.test(t)) return null;
+  return t;
+}
+async function hasBdeCol() {
+  try { const { error } = await sb.from('email_automation_pool').select('bde_name').limit(1); return !error; }
+  catch (e) { return false; }
+}
+
 // PRODUCTS: every lead on the card carries a `product` (Opportunity Card, Nurses & Physiotherapists,
 // Canada PR, Australia PR). A lead with a missing/unknown product is never added (strict). An old card
 // with no `product` column at all is read as Opportunity Card, as before.
 // RULE: a lead joins the pool only while THEIR product's engine is running (isOn). Leads of a product
 // whose engine is off are not added, so nobody gets a stale Step 1 weeks later when it is switched on.
 async function syncPoolFromMetabase(dryRun = false, pc = false, isOn = () => true) {
+  const bdeCol = await hasBdeCol();
   const res = await fetch(METABASE_EMAIL_URL, { headers: { 'Accept-Encoding': 'identity' } });
   const rows = await res.json();
   if (!Array.isArray(rows)) throw new Error('Metabase returned an unexpected response');
@@ -193,6 +208,7 @@ async function syncPoolFromMetabase(dryRun = false, pc = false, isOn = () => tru
       status: r.lead_status || null,
       stage: r.lead_stage || null,
       lastAttended: istDateKey(r.last_attended_date || r.webinar_time_ist),
+      bde: cleanBde(r.bde),
       product: Object.prototype.hasOwnProperty.call(r, 'product')
         ? (PROGRAMS.includes(String(r.product || '').trim()) ? String(r.product).trim() : null)
         : DEFAULT_PRODUCT,
@@ -231,6 +247,7 @@ async function syncPoolFromMetabase(dryRun = false, pc = false, isOn = () => tru
       current_status: c.status, current_stage: c.stage, current_updated_at: nowIso,
       status: v.ok ? 'active' : 'removed',
       ...(pc ? { product: c.product } : {}),
+      ...(bdeCol ? { bde_name: c.bde } : {}),
       ...(v.ok ? {} : { removed_reason: `blocked: ${v.reason}`, removed_at: nowIso }),
     }));
     const rejected = checked.filter(x => !x.v.ok);
@@ -257,13 +274,14 @@ async function syncPoolFromMetabase(dryRun = false, pc = false, isOn = () => tru
   // Refresh current status/stage for leads already in the pool.
   let refreshed = 0;
   if (unique.length) {
-    const { data: pool } = await fetchAllRows(() => sb.from('email_automation_pool').select('id,email,lead_id,current_status,current_stage'));
+    const { data: pool } = await fetchAllRows(() => sb.from('email_automation_pool').select(bdeCol ? 'id,email,lead_id,current_status,current_stage,bde_name' : 'id,email,lead_id,current_status,current_stage'));
     const changes = [];
     for (const p of pool || []) {
       const c = byEmail.get(String(p.email || '').toLowerCase());
       if (!c) continue;
-      if ((p.current_status || null) !== c.status || (p.current_stage || null) !== c.stage || (!p.lead_id && c.lead_id)) {
-        changes.push({ email: p.email, lead_id: p.lead_id || c.lead_id, current_status: c.status, current_stage: c.stage, current_updated_at: nowIso });
+      const bdeChanged = bdeCol && (p.bde_name || null) !== (c.bde || null);
+      if ((p.current_status || null) !== c.status || (p.current_stage || null) !== c.stage || (!p.lead_id && c.lead_id) || bdeChanged) {
+        changes.push({ email: p.email, lead_id: p.lead_id || c.lead_id, current_status: c.status, current_stage: c.stage, current_updated_at: nowIso, ...(bdeCol ? { bde_name: c.bde || null } : {}) });
       }
     }
     for (let i = 0; i < changes.length; i += 500) {
@@ -426,6 +444,7 @@ async function readEngineStates() {
 // One product's pass: its own sequence, its own pool, its own engine. A lead is only ever
 // emailed from the sequence of the product they belong to.
 async function runProduct({ product, pc, phase, pushInfo, unsubSet, baseUrl, notifyUrl, cap }) {
+  const bdeCol = await hasBdeCol();
   const { data: sequence, error: seqErr } = await scoped(sb.from('email_automation_sequence')
     .select('*, email_drafts(id,subject,body,from_name)'), product, pc).order('step_number', { ascending: true });
   if (seqErr) throw seqErr;
@@ -476,7 +495,8 @@ async function runProduct({ product, pc, phase, pushInfo, unsubSet, baseUrl, not
       const footerHtml = `<br/><hr/><p style="font-size:11px;color:#999;line-height:1.5">You're receiving this email because you opted in. <a href="${unsubUrl}">Unsubscribe</a><br/><a href="${MAPS_URL}" style="color:#999;text-decoration:underline">${FOOTER_ADDRESS}</a></p>`;
       const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${String(draft.subject || '').replace(/</g, '&lt;')}</title></head><body>${bodyHtml}${footerHtml}</body></html>`;
       const text = `${htmlToText(bodyHtml)}\n\n----\nYou're receiving this email because you opted in. Unsubscribe: ${unsubUrl}\n${FOOTER_ADDRESS}\n${MAPS_URL}`;
-      const from = `${draft.from_name} <${process.env.INFOBIP_SENDER_EMAIL}>`;
+      const senderName = bdeCol ? (cleanBde(contact.bde_name) || FALLBACK_SENDER) : draft.from_name;
+      const from = `${senderName} <${process.env.INFOBIP_SENDER_EMAIL}>`;
 
       const { messageId } = await sendInfobipEmail({ from, to: contact.email, subject: draft.subject, html, text, notifyUrl });
 
