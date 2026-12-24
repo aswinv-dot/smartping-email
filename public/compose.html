@@ -242,13 +242,28 @@ function syncStepSelect() {
   else if (!currentId) document.getElementById('use-step').value = '';
 }
 
+// Drip drafts always in number order (Drip_01, Drip_01.1, Drip_02 ... Drip_10, Drip_10.1 ...);
+// every other draft goes below them, newest first.
+function sortDrafts(arr) {
+  const key = dr => {
+    const m = String(dr.campaign_name || '').trim().match(/^drip[_\s-]*(\d+)(?:\.(\d+))?/i);
+    return m ? { drip: true, n: parseInt(m[1], 10), v: m[2] ? parseInt(m[2], 10) : -1 } : { drip: false };
+  };
+  return arr.slice().sort((a, b) => {
+    const ka = key(a), kb = key(b);
+    if (ka.drip && kb.drip) return ka.n - kb.n || ka.v - kb.v;
+    if (ka.drip !== kb.drip) return ka.drip ? -1 : 1;
+    return new Date(b.updated_at || 0) - new Date(a.updated_at || 0);
+  });
+}
+
 async function loadDrafts() {
   const list = document.getElementById('drafts-list');
   try {
     const r = await fetch(API);
     const d = await r.json();
     if (!d.drafts || !d.drafts.length) { list.innerHTML = '<div class="empty-drafts">No drafts yet</div>'; return; }
-    list.innerHTML = d.drafts.map(dr => `
+    list.innerHTML = sortDrafts(d.drafts).map(dr => `
       <div class="draft-item ${dr.id===currentId?'active':''}" onclick="loadDraft('${dr.id}')">
         <div class="draft-name">${esc(dr.campaign_name||'Untitled')}</div>
         <div class="draft-sub">${esc(dr.subject||'No subject')}</div>
