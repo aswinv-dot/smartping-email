@@ -495,7 +495,10 @@ async function runProduct({ product, pc, phase, pushInfo, unsubSet, baseUrl, not
       const footerHtml = `<br/><hr/><p style="font-size:11px;color:#999;line-height:1.5">You're receiving this email because you opted in. <a href="${unsubUrl}">Unsubscribe</a><br/><a href="${MAPS_URL}" style="color:#999;text-decoration:underline">${FOOTER_ADDRESS}</a></p>`;
       const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${String(draft.subject || '').replace(/</g, '&lt;')}</title></head><body>${bodyHtml}${footerHtml}</body></html>`;
       const text = `${htmlToText(bodyHtml)}\n\n----\nYou're receiving this email because you opted in. Unsubscribe: ${unsubUrl}\n${FOOTER_ADDRESS}\n${MAPS_URL}`;
-      const senderName = bdeCol ? (cleanBde(contact.bde_name) || FALLBACK_SENDER) : draft.from_name;
+      // BDE name when there is a real one; otherwise the From name typed on this step's draft; otherwise the default.
+      const draftFrom = String(draft.from_name == null ? '' : draft.from_name).replace(/[<>"\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+      const fallbackName = draftFrom || FALLBACK_SENDER;
+      const senderName = bdeCol ? (cleanBde(contact.bde_name) || fallbackName) : draft.from_name;
       const from = `${senderName} <${process.env.INFOBIP_SENDER_EMAIL}>`;
 
       const { messageId } = await sendInfobipEmail({ from, to: contact.email, subject: draft.subject, html, text, notifyUrl });
