@@ -245,11 +245,32 @@ function syncStepSelect() {
 // The product chosen in the top selector ('' = All products).
 function ttProd() { try { return localStorage.getItem('tt-product') || ''; } catch (e) { return ''; } }
 
+// New drafts get the next free name for the selected product: GOC_Drip_30, AustPR_Drip_01 ...
+// (Opportunity Card also counts the older Drip_NN names, so its numbers carry on.)
+const NAME_PREFIX = { 'Opportunity Card': 'GOC_Drip_', 'Nurses & Physiotherapists': 'GHC_Drip_', 'Canada PR': 'CanadaPR_Drip_', 'Australia PR': 'AustPR_Drip_' };
+async function nextDraftName() {
+  const prod = ttProd() || 'Opportunity Card';
+  const prefix = NAME_PREFIX[prod] || 'Drip_';
+  try {
+    const r = await fetch(API + '?product=' + encodeURIComponent(prod));
+    const d = await r.json();
+    const own = new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)', 'i');
+    const old = /^Drip[_\s-]*(\d+)/i;
+    let max = 0;
+    for (const dr of (d.drafts || [])) {
+      const nm = String(dr.campaign_name || '').trim();
+      const m = nm.match(own) || (prod === 'Opportunity Card' ? nm.match(old) : null);
+      if (m) max = Math.max(max, parseInt(m[1], 10));
+    }
+    return prefix + String(max + 1).padStart(2, '0');
+  } catch (e) { return ''; }
+}
+
 // Drip drafts always in number order (Drip_01, Drip_01.1, Drip_02 ... Drip_10, Drip_10.1 ...; AUS_01 ... too);
 // every other draft goes below them, newest first.
 function sortDrafts(arr) {
   const key = dr => {
-    const m = String(dr.campaign_name || '').trim().match(/^(?:drip|aus)[_\s-]*(\d+)(?:\.(\d+))?/i);
+    const m = String(dr.campaign_name || '').trim().match(/^(?:(?:goc|austpr|canadapr|ghc)[_\s-]*)?drip[_\s-]*(\d+)(?:\.(\d+))?/i);
     return m ? { drip: true, n: parseInt(m[1], 10), v: m[2] ? parseInt(m[2], 10) : -1 } : { drip: false };
   };
   return arr.slice().sort((a, b) => {
@@ -290,6 +311,7 @@ function newDraft() {
   document.getElementById('status-msg').textContent = '';
   updatePreview();
   loadDrafts();
+  nextDraftName().then(n => { if (!currentId && n && !document.getElementById('f-name').value) document.getElementById('f-name').value = n; });
 }
 
 async function loadDraft(id) {
