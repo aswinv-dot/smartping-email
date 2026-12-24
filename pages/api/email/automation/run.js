@@ -110,8 +110,17 @@ function htmlToText(html) {
     .trim();
 }
 
+// {{signature}}: a real BDE signs with their own name; no real BDE (empty, dummy, virtual, counsellor) -> the founder sign-off.
+const FOUNDER_SIGNATURE = 'Divyansh Chaudhari<br>Founder - TerraTern | 3x Entrepreneur';
+function signatureFor(bdeName) {
+  const n = cleanBde(bdeName);
+  if (!n) return FOUNDER_SIGNATURE;
+  const safe = n.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `${safe}<br>Certified Immigration Expert,<br>TerraTern Pvt Ltd, Bangalore`;
+}
 function resolveTokens(html, contact) {
   return String(html || '')
+    .replace(/\{\{signature\}\}/g, () => signatureFor(contact.bde_name))
     .replace(/\{\{name\}\}/g, (contact.fullname || '').trim() || 'there')
     .replace(/\{\{email\}\}/g, contact.email || '')
     .replace(/\{\{mobile\}\}/g, contact.mobile || '');

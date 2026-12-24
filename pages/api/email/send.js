@@ -27,6 +27,7 @@ function htmlToText(html) {
 
 function resolveTokens(html, contact) {
   return html
+    .replace(/\{\{signature\}\}/g, 'Divyansh Chaudhari<br>Founder - TerraTern | 3x Entrepreneur')
     .replace(/\{\{name\}\}/g, (contact.fullname || '').trim() || 'there')
     .replace(/\{\{email\}\}/g, contact.email || '')
     .replace(/\{\{mobile\}\}/g, contact.mobile || '');
