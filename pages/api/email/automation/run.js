@@ -509,7 +509,7 @@ async function runProduct({ product, pc, phase, pushInfo, unsubSet, baseUrl, not
       const fallbackName = draftFrom || FALLBACK_SENDER;
       // A real BDE shows as "<first name> from TerraTern". If the first name is shorter than 4 letters,
       // the full BDE name is used instead. No real BDE keeps the draft's From name / default.
-      const bdeFull = bdeCol ? (cleanBde(contact.bde_name) || '') : '';
+      const bdeFull = bdeCol ? (cleanBde(contact.bde_name) || '').replace(/\./g, ' ').replace(/\s+/g, ' ').trim() : ''; // a dot counts as a space ("Rahuls.R V" -> "Rahuls R V")
       const bdeFirst = bdeFull.split(' ')[0];
       const bdeShown = bdeFirst.length >= 4 ? bdeFirst : bdeFull;
       const senderName = bdeCol ? (bdeShown ? `${bdeShown} from TerraTern` : fallbackName) : draft.from_name;
