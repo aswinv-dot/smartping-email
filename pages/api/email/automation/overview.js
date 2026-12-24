@@ -16,6 +16,11 @@ const sb = createClient(
 // Conversion uses the same payments card and rules as /api/email/automation/conversion.
 const PAYMENTS_URL = 'https://metabase.terratern.com/api/public/card/b139af14-a821-472d-8e20-32397def7818/query/json';
 const DAY = 86400000;
+// Smartping bills per DELIVERED email. Rate and GST come from the invoice (IN272206012611, Nov'26: 64,870 x 0.02 = 1,297.40 + 18% IGST).
+const RATE_PER_DELIVERED = 0.02;
+const GST_RATE = 0.18;
+const LAST_INVOICE = { invoice: 'IN272206012611', period: "Nov'26", emails: 64870, rate: 0.02, amount_ex_gst: 1297.40, gst: 233.53, total: 1531.00 };
+const r2 = (n) => Math.round(n * 100) / 100;
 
 const dayNum = (s) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
@@ -87,9 +92,9 @@ export default async function handler(req, res) {
     const todayKey = istDayKey(Date.now());
     const pc = await hasProductCols(sb);
 
-    const [poolAll, sendRows, unsubRows, payMap, appliedAll, { data: states }, { data: seqAll }] = await Promise.all([
+    const [poolAll, allSendRows, unsubRows, payMap, appliedAll, { data: states }, { data: seqAll }] = await Promise.all([
       fetchAll(() => sb.from('email_automation_pool').select(pc ? 'id,email,lead_id,status,added_at,product' : 'id,email,lead_id,status,added_at').order('id', { ascending: true })),
-      fetchAll(() => sb.from('email_sends').select('email,automation_step,status,sent_at,delivered_at,opened_at,clicked_at').eq('source', 'automation').order('id', { ascending: true })),
+      fetchAll(() => sb.from('email_sends').select('email,source,automation_step,status,sent_at,delivered_at,opened_at,clicked_at').order('id', { ascending: true })),
       fetchAll(() => sb.from('email_unsubscribes').select('email').order('email', { ascending: true })),
       fetchPayments(),
       fetchApplied(),
@@ -97,6 +102,13 @@ export default async function handler(req, res) {
       sb.from('email_automation_sequence').select(pc ? 'step_number,draft_id,product,email_drafts(subject)' : 'step_number,draft_id,email_drafts(subject)').order('step_number', { ascending: true }),
     ]);
 
+    const sendRows = allSendRows.filter(s => s.source === 'automation'); // drip numbers
+    // Spend: every delivered email (drip and campaigns), by the day it was delivered.
+    function spendOf(emailSet) {
+      const n = allSendRows.filter(s => s.delivered_at && inRange(s.delivered_at) && (!emailSet || emailSet.has(String(s.email || '').toLowerCase()))).length;
+      const ex = n * RATE_PER_DELIVERED;
+      return { delivered: n, spend_ex_gst: r2(ex), gst: r2(ex * GST_RATE), total: r2(ex * (1 + GST_RATE)) };
+    }
     const prodOf = (p) => (pc ? p.product : DEFAULT_PRODUCT);
     const lc = (e) => String(e || '').toLowerCase();
 
@@ -172,6 +184,7 @@ export default async function handler(req, res) {
         last_run_at: eng ? eng.last_run_at : null,
         steps: pc ? (seqAll || []).filter(x => x.product === p).length : (p === DEFAULT_PRODUCT ? (seqAll || []).length : 0),
         pool: st.pool, email: st.email, conversion: st.conversion,
+        spend: spendOf(st.emails),
       };
     });
 
@@ -222,6 +235,12 @@ export default async function handler(req, res) {
 
     const unsub = unsubRows.filter(u => S.emails.has(lc(u.email))).length;
     const sentToday = S.sends.filter(s => s.status === 'sent' && s.sent_at && istDayKey(Date.parse(s.sent_at)) === todayKey).length;
+    const spend = spendOf(prod ? S.emails : null);
+    const conv = S.conversion;
+    spend.cost_per_conversion = conv && conv.converted > 0 ? r2(spend.spend_ex_gst / conv.converted) : null;
+    spend.revenue_ex_gst = conv ? conv.revenue_ex_gst : null;
+    spend.revenue_per_rupee = conv && spend.spend_ex_gst > 0 ? r2(conv.revenue_ex_gst / spend.spend_ex_gst) : null;
+    spend.rate = RATE_PER_DELIVERED; spend.gst_rate = GST_RATE;
     const applied = (!prod || prod === DEFAULT_PRODUCT) ? appliedAll : null;
 
     return res.status(200).json({
@@ -232,6 +251,8 @@ export default async function handler(req, res) {
       conversion: S.conversion,
       funnel: S.funnel,
       applies: applied,
+      spend,
+      last_invoice: LAST_INVOICE,
       daily: { from: dFrom, to: dTo, truncated, rows: [...dayMap.values()] },
       programs,
       steps,
