@@ -90,7 +90,6 @@
         </div>
       </div>
       <div class="shell-groups">${GROUPS.map(groupHTML).join('')}</div>
-      <div class="shell-logout-wrap"><button class="shell-logout" id="shell-logout-btn" type="button" title="Log out" aria-label="Log out"><span aria-hidden="true">⏻</span><span class="shell-logout-label">Log out</span></button></div>
       <div class="shell-footer">
         <div class="shell-status" id="shell-engine-status"><span class="dot"></span><span>Checking status…</span></div>
         <button class="shell-collapse-btn" id="shell-collapse-btn" type="button" aria-label="Collapse sidebar">«</button>
@@ -129,8 +128,14 @@
     topbar.className = 'shell-topbar';
     topbar.innerHTML = `
       <button class="shell-hamburger" id="shell-hamburger" aria-label="Menu">☰</button>
-      <div class="shell-topbar-title">${pageTitle()}</div>
-      <button class="shell-theme-btn" id="shell-theme-btn">🌙</button>`;
+      <div class="shell-topbar-title">${pageTitle()}</div>`;
+
+    // Top-right corner controls: dark/light toggle + Log out.
+    const actions = document.createElement('div');
+    actions.className = 'shell-actions';
+    actions.innerHTML = `
+      <button class="shell-act" id="shell-theme-btn" type="button" title="Switch dark / light mode" aria-label="Switch dark / light mode">🌙</button>
+      <button class="shell-act" id="shell-logout-btn" type="button" title="Log out" aria-label="Log out"><span aria-hidden="true">⏻</span><span class="shell-act-label">Log out</span></button>`;
 
 
     // Global product selector for the Email x SmartPing pages. The choice is
@@ -175,6 +180,16 @@
       renderNote(); checkLive();
     }
 
+    // Email pages carry the controls at the right end of the product bar; every other page gets a slim top strip.
+    const productBar = wrapper.querySelector('.shell-product');
+    if (productBar) productBar.appendChild(actions);
+    else {
+      const strip = document.createElement('div');
+      strip.className = 'shell-actionbar';
+      strip.appendChild(actions);
+      wrapper.insertBefore(strip, wrapper.firstChild);
+    }
+
     document.body.appendChild(sidebar);
     document.body.appendChild(overlay);
     document.body.appendChild(topbar);
@@ -194,18 +209,6 @@
     });
 
     // Log out: clears the login cookie on the server, then returns to the login page.
-    if (!document.getElementById('shell-logout-style')) {
-      const st = document.createElement('style');
-      st.id = 'shell-logout-style';
-      st.textContent =
-        '.shell-logout-wrap{padding:8px 12px 0}' +
-        '.shell-logout{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:1px solid rgba(128,128,128,.35);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}' +
-        '.shell-logout:hover{background:rgba(128,128,128,.15)}' +
-        '.shell-logout:disabled{opacity:.6;cursor:default}' +
-        '.shell-sidebar.collapsed .shell-logout-label{display:none}' +
-        '.shell-sidebar.collapsed .shell-logout{justify-content:center}';
-      document.head.appendChild(st);
-    }
     const logoutBtn = document.getElementById('shell-logout-btn');
     if (logoutBtn) {
       logoutBtn.addEventListener('click', async () => {

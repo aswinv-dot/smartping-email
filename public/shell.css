@@ -112,3 +112,14 @@ body{background:var(--shell-bg)}
 .shell-product-note.warn{color:#b07d00;font-weight:600}
 [data-theme="dark"] .shell-product{background:#10203d;border-bottom-color:#233a63}
 [data-theme="dark"] .shell-product select{background:#0b1730;color:#e6eefc;border-color:#233a63}
+
+/* Top-right corner controls (dark/light toggle + Log out) */
+.shell-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.shell-actionbar{position:sticky;top:0;z-index:60;display:flex;align-items:center;height:44px;padding:0 24px;background:#fff;border-bottom:1px solid #dde6f5;box-shadow:0 1px 4px rgba(0,33,92,.06)}
+[data-theme="dark"] .shell-actionbar{background:#10203d;border-bottom-color:#233a63}
+.shell-act{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-width:34px;padding:0 11px;border:1.5px solid #dde6f5;border-radius:6px;background:#fff;color:#00215C;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.shell-act:hover{border-color:#255CC1;color:#255CC1}
+.shell-act:disabled{opacity:.6;cursor:default}
+[data-theme="dark"] .shell-act{background:#0b1730;color:#e6eefc;border-color:#233a63}
+[data-theme="dark"] .shell-act:hover{border-color:#9acbfd;color:#fff}
+@media (max-width:600px){.shell-act-label{display:none}.shell-actionbar{padding:0 14px}}
