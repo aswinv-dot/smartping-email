@@ -175,4 +175,21 @@ cron.schedule('0 12 * * *', () => runEmailAutomationPhase('both'), { timezone: '
 cron.schedule('0 13 * * *', () => runEmailAutomationPhase('both'), { timezone: 'UTC' }); // 6:30 PM IST (5 PM webinars)
 cron.schedule('0 16 * * *', () => runEmailAutomationPhase('both'), { timezone: 'UTC' }); // 9:30 PM IST
 
+// ── WHATSAPP DRIP ENGINE (SmartPing, 3 steps) ───────────────────
+// One run a day at 9:00 AM IST (03:30 UTC). All the logic is in /api/whatsapp/drip/run on Vercel;
+// this is only the alarm clock. Each product's engine is OFF until it is started on the WhatsApp Drip page.
+async function runWaDripTick() {
+  log('WhatsApp drip: firing tick...');
+  try {
+    const res = await fetch(`${EMAIL_BASE_URL}/api/whatsapp/drip/run`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phase: 'both' }),
+    });
+    const data = await res.json();
+    log(`WhatsApp drip tick: ${JSON.stringify(data)}`);
+  } catch (e) {
+    log(`WhatsApp drip tick failed: ${e.message}`);
+  }
+}
+cron.schedule('30 3 * * *', () => runWaDripTick(), { timezone: 'UTC' }); // 9:00 AM IST
+
 log('Service running — email campaign queue polling every 4s, automation checks at 5:30PM/6:30PM/9:30PM IST');

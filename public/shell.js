@@ -22,6 +22,7 @@
       name: 'WhatsApp x SmartPing',
       links: [
         { label: 'Automation', href: '/wa-automation.html', icon: '⚙️' },
+        { label: 'Drip Engine', href: '/wa-drip.html', icon: '💬' },
         { label: 'Schedules', href: '/wa-schedule.html', icon: '🗓' },
         { label: 'Campaigns', href: '/wa-campaigns.html', icon: '📋' },
         { label: "Today's Runs", href: '/wa-today.html', icon: '📅' },

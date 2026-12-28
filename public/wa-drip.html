@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>WhatsApp Drip — TerraTern</title>
+<link rel="icon" type="image/png" href="https://terratern.com/images/favicon.png"/>
+<link rel="stylesheet" href="/shell.css"/>
+<script src="/shell.js" defer></script>
+<script src="/date-picker.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --navy:#00215C;--blue:#255CC1;--sky:#9acbfd;--yellow:#f1c819;
+  --bg:#f4f7fc;--surface:#fff;--border:#dde6f5;
+  --text:#00215C;--muted:#5a7ab5;--muted2:#8aa4cc;
+  --green:#1a9e5c;--red:#e03e3e;--amber:#b07d00;
+  --font:'Inter',system-ui,sans-serif;--radius:8px;--shadow:0 1px 4px rgba(0,33,92,.08);
+}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;padding-bottom:80px}
+.wrap{max-width:1200px;margin:0 auto;padding:24px 32px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.top h1{font-size:22px;font-weight:800}
+.top p{font-size:12px;color:var(--muted);margin-top:4px}
+.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.filters input[type=date]{display:none}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px 24px;margin-bottom:20px}
+.sec-label{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:14px;font-weight:600}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+@media(max-width:900px){.grid5{grid-template-columns:repeat(2,1fr)}}
+.form-label{font-size:11px;letter-spacing:.5px;color:var(--muted);margin-bottom:6px;display:block;font-weight:600;text-transform:uppercase}
+.form-input,.form-select{width:100%;border:1.5px solid var(--border);border-radius:6px;padding:9px 12px;font-family:var(--font);font-size:13px;color:var(--text);background:#fff;outline:none}
+.form-input:focus,.form-select:focus{border-color:var(--blue)}
+.form-hint{font-size:11px;color:var(--muted2);margin-top:4px;line-height:1.5}
+.btn{background:var(--blue);color:#fff;border:none;padding:10px 22px;cursor:pointer;font-family:var(--font);font-size:13px;font-weight:600;border-radius:6px}
+.btn:hover{background:var(--navy)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-ghost{background:transparent;color:var(--blue);border:1.5px solid var(--blue);padding:9px 16px;cursor:pointer;font-family:var(--font);font-size:12px;font-weight:600;border-radius:6px}
+.btn-ghost:hover{background:var(--blue);color:#fff}
+.btn-danger{background:transparent;color:var(--red);border:1.5px solid #fca5a5;padding:6px 12px;cursor:pointer;font-family:var(--font);font-size:11px;border-radius:6px}
+.btn-danger:hover{background:#fdecea}
+.btn-green{background:var(--green);color:#fff;border:none;padding:10px 22px;cursor:pointer;font-family:var(--font);font-size:13px;font-weight:700;border-radius:6px}
+.btn-amber{background:var(--amber);color:#fff;border:none;padding:10px 22px;cursor:pointer;font-family:var(--font);font-size:13px;font-weight:700;border-radius:6px}
+.btn-row{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.status-msg{font-size:12px;font-weight:600}
+.status-msg.ok{color:var(--green)}.status-msg.err{color:var(--red)}
+.stat-tile{background:#f0f5ff;border:1px solid var(--border);border-radius:6px;padding:14px;text-align:center}
+.stat-num{font-size:26px;font-weight:800;color:var(--navy)}
+.stat-label{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:600;margin-top:4px}
+.badge{display:inline-block;font-size:10px;font-weight:700;padding:3px 10px;border-radius:20px;letter-spacing:.5px}
+.badge.running,.badge.live{background:#e8f5e9;color:var(--green)}
+.badge.paused{background:#fff8e1;color:var(--amber)}
+.badge.stopped,.badge.none{background:#f5f5f5;color:var(--muted2)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{padding:8px 10px;background:#e8f0ff;color:var(--navy);font-size:10px;letter-spacing:1px;text-transform:uppercase;text-align:left;border-bottom:1px solid var(--border)}
+td{padding:8px 10px;border-bottom:1px solid #f0f4fb;color:var(--muted)}
+.table-wrap{max-height:380px;overflow-y:auto;border:1px solid var(--border);border-radius:6px}
+.empty-box{padding:32px;text-align:center;color:var(--muted2);font-size:12px}
+.notice{margin-bottom:14px;padding:12px 14px;border-radius:10px;background:#fef3c7;color:#92400e;font-size:13px;line-height:1.5}
+.step{border:1px solid var(--border);border-radius:8px;padding:16px 18px;margin-bottom:14px}
+.step-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.step-num{width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.step-stats{margin-left:auto;font-size:12px;color:var(--muted)}
+.step-grid{display:grid;grid-template-columns:2fr 1fr 2fr;gap:14px}
+@media(max-width:900px){.step-grid{grid-template-columns:1fr}}
+.checks{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text)}
+.checks label{display:flex;align-items:center;gap:5px;cursor:pointer}
+.order{font-size:11px;color:var(--muted);margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div>
+      <h1>WhatsApp Drip</h1>
+      <p>3-step drip through SmartPing · one engine per product · everything is OFF until you press Start · IST</p>
+    </div>
+    <div class="filters">
+      <select class="form-select" id="product" style="width:auto;min-width:220px">
+        <option>Opportunity Card</option>
+        <option>Nurses &amp; Physiotherapists</option>
+        <option>Canada PR</option>
+        <option>Australia PR</option>
+      </select>
+      <input type="date" id="f-from"/><input type="date" id="f-to"/>
+      <button class="btn-ghost" id="refresh">Refresh</button>
+    </div>
+  </div>
+
+  <div class="notice" id="not-ready" style="display:none">The WhatsApp drip tables are not in Supabase yet. Run <b>whatsapp_drip.sql</b> in the SQL editor of the main project, then refresh.</div>
+  <div class="notice" id="load-err" style="display:none;background:#fdecea;color:#b91c1c">Couldn't load, try again.</div>
+
+  <!-- ENGINE -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <div class="sec-label" style="margin-bottom:0">Engine <span id="engine-product" style="font-weight:400;color:var(--muted2)"></span></div>
+      <span class="badge stopped" id="engine-badge">—</span>
+    </div>
+    <div class="grid5" style="margin-bottom:14px">
+      <div class="stat-tile"><div class="stat-num" id="st-active">–</div><div class="stat-label">Active in pool</div></div>
+      <div class="stat-tile"><div class="stat-num" id="st-completed">–</div><div class="stat-label">Completed</div></div>
+      <div class="stat-tile"><div class="stat-num" id="st-sent">–</div><div class="stat-label">Sent (chosen dates)</div></div>
+      <div class="stat-tile"><div class="stat-num" id="st-failed">–</div><div class="stat-label">Failed (chosen dates)</div></div>
+      <div class="stat-tile"><div class="stat-num" id="st-today">–</div><div class="stat-label">Sent today</div></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn-green" onclick="control('start')">▶ Start</button>
+      <button class="btn-amber" onclick="control('pause')">⏸ Pause</button>
+      <button class="btn-danger" style="padding:10px 22px;font-size:13px" onclick="control('stop')">⏹ Stop</button>
+      <button class="btn-ghost" onclick="runNow()">Run Now (manual tick)</button>
+      <button class="btn-ghost" onclick="checkToday()">Check Today</button>
+      <span class="status-msg" id="engine-msg"></span>
+    </div>
+    <div id="check-panel" style="display:none;margin-top:12px;padding:14px 16px;border:1px solid var(--border);border-radius:10px;font-size:13px;line-height:1.6"></div>
+    <div class="form-hint" style="margin-top:10px" id="engine-hint"></div>
+    <div style="margin-top:14px"><div class="sec-label">All four engines</div><div class="table-wrap" style="max-height:none"><table><thead><tr><th>Product</th><th>Engine</th><th>Steps registered</th></tr></thead><tbody id="engines-body"></tbody></table></div></div>
+  </div>
+
+  <!-- STEPS -->
+  <div class="card">
+    <div class="sec-label">The 3 steps — a step sends only after you register it here</div>
+    <div class="form-hint" style="margin:-6px 0 14px">1) Get the template approved in the SmartPing panel. 2) Create its API campaign in SmartPing. 3) Register it below with the same campaign name. A lead who reaches a step that is not registered waits there; nobody is skipped.</div>
+    <div id="steps"></div>
+  </div>
+
+  <!-- POOL -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <div class="sec-label" style="margin-bottom:0">Pool <span id="pool-counts" style="font-weight:400;color:var(--muted2)"></span></div>
+      <select class="form-select" id="pool-status" style="width:auto"><option value="">All</option><option value="active">Active</option><option value="completed">Completed</option><option value="removed">Removed</option></select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>Mobile</th><th>BDE</th><th>Step done</th><th>Status</th><th>Last send</th><th>Last sent</th><th></th></tr></thead>
+        <tbody id="pool-body"></tbody>
+      </table>
+    </div>
+    <div class="form-hint" id="pool-note"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const FIELDS = [['first_name','First name'],['full_name','Full name'],['bde_name','BDE name'],['mobile','Mobile']];
+const API = '/api/whatsapp/drip';
+const prod = () => $('product').value;
+
+// Remember the product on this page only.
+try { const p = localStorage.getItem('tt-wa-product'); if (p) $('product').value = p; } catch (e) {}
+
+// Latest-request-wins: an older, slower answer is thrown away.
+const _tk = {};
+const tick = k => { const n = (_tk[k] || 0) + 1; _tk[k] = n; return () => _tk[k] === n; };
+const loadingRow = c => '<tr><td colspan="' + c + '"><div class="empty-box">Loading...</div></td></tr>';
+const failRow = c => '<tr><td colspan="' + c + '"><div class="empty-box" style="color:#b91c1c">Couldn\'t load, try again.</div></td></tr>';
+const flash = (id, t, cls) => { const e = $(id); e.textContent = t; e.className = 'status-msg ' + (cls || ''); };
+const ist = v => { if (!v) return '–'; const d = new Date(v); return isNaN(d) ? '–' : d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
+
+// Empty everything at once, so the old product's numbers never stay on screen.
+function clearAll() {
+  ['st-active','st-completed','st-sent','st-failed','st-today'].forEach(i => $(i).textContent = '–');
+  $('engine-badge').textContent = '—'; $('engine-badge').className = 'badge stopped';
+  $('engine-product').textContent = '(' + prod() + ')';
+  $('engines-body').innerHTML = loadingRow(3);
+  $('steps').innerHTML = '<div class="empty-box">Loading...</div>';
+  $('pool-body').innerHTML = loadingRow(8);
+  $('pool-counts').textContent = ''; $('pool-note').textContent = '';
+  $('check-panel').style.display = 'none'; $('engine-msg').textContent = '';
+  $('not-ready').style.display = 'none'; $('load-err').style.display = 'none';
+}
+
+let steps = [];
+async function loadStatus() {
+  const ok = tick('status');
+  const q = new URLSearchParams({ product: prod() });
+  if ($('f-from').value) q.set('from', $('f-from').value);
+  if ($('f-to').value) q.set('to', $('f-to').value);
+  try {
+    const r = await fetch(API + '/status?' + q); const d = await r.json();
+    if (!ok()) return;
+    if (d.error) throw new Error(d.error);
+    if (d.ready === false) { $('not-ready').style.display = 'block'; $('engines-body').innerHTML = ''; $('steps').innerHTML = ''; $('pool-body').innerHTML = ''; return; }
+    $('not-ready').style.display = 'none'; $('load-err').style.display = 'none';
+    const st = d.state.status || 'stopped';
+    $('engine-badge').textContent = st.toUpperCase(); $('engine-badge').className = 'badge ' + st;
+    $('st-active').textContent = d.pool_counts.active || 0;
+    $('st-completed').textContent = d.pool_counts.completed || 0;
+    $('st-sent').textContent = d.sent_in_range; $('st-failed').textContent = d.failed_in_range; $('st-today').textContent = d.sent_today;
+    $('engine-hint').textContent = 'One automatic run a day at 9:00 AM IST: it pulls the same webinar-attendee card as the email drip, adds new leads, and sends whatever is due (up to 300 per product per run). Sends only happen between ' + d.send_window.start + ':00 and ' + d.send_window.end + ':00 IST, and only while the engine is Running. Step gaps are counted in IST days. Paid leads leave the drip.';
+    $('engines-body').innerHTML = d.engines.map(e => '<tr><td>' + esc(e.product) + '</td><td><span class="badge ' + e.status + '">' + e.status.toUpperCase() + '</span></td><td>' + e.steps + ' of 3</td></tr>').join('');
+    steps = d.steps; renderSteps();
+  } catch (e) { if (!ok()) return; $('load-err').style.display = 'block'; $('engines-body').innerHTML = failRow(3); $('steps').innerHTML = '<div class="empty-box" style="color:#b91c1c">Couldn\'t load, try again.</div>'; }
+}
+
+function renderSteps() {
+  $('steps').innerHTML = steps.map(s => {
+    const sel = new Set(s.param_fields || []);
+    return '<div class="step" data-n="' + s.step_number + '">' +
+      '<div class="step-head"><div class="step-num">' + s.step_number + '</div><b>Step ' + s.step_number + '</b>' +
+      '<span class="badge ' + (s.registered ? 'live' : 'none') + '">' + (s.registered ? 'LIVE' : 'NOT REGISTERED') + '</span>' +
+      '<div class="step-stats">Sent ' + s.sent + ' · Failed ' + s.failed + ' · Waiting to receive it ' + s.waiting_here + '</div></div>' +
+      '<div class="step-grid">' +
+      '<div><label class="form-label">SmartPing API campaign name</label><input class="form-input f-name" value="' + esc(s.campaign_name || '') + '" placeholder="exact name from SmartPing"/></div>' +
+      '<div><label class="form-label">Days before the next step</label><input class="form-input f-delay" type="number" min="1" max="30" value="' + (s.delay_days || 1) + '"/></div>' +
+      '<div><label class="form-label">Image / media link (optional)</label><input class="form-input f-media" value="' + esc(s.media_url || '') + '" placeholder="https://..."/></div>' +
+      '</div>' +
+      '<div style="margin-top:12px"><label class="form-label">Values the template needs, in order {{1}}, {{2}}...</label>' +
+      '<div class="checks">' + FIELDS.map(f => '<label><input type="checkbox" class="f-field" value="' + f[0] + '"' + (sel.has(f[0]) ? ' checked' : '') + '/> ' + f[1] + '</label>').join('') + '</div>' +
+      '<div class="order">Ticked values are sent in this order: First name, Full name, BDE name, Mobile.</div></div>' +
+      '<div class="btn-row"><button class="btn" onclick="saveStep(' + s.step_number + ')">' + (s.registered ? 'Update step' : 'Register step') + '</button>' +
+      (s.registered ? '<button class="btn-danger" onclick="removeStep(' + s.step_number + ')">Un-register</button>' : '') +
+      '<span class="status-msg" id="step-msg-' + s.step_number + '"></span></div></div>';
+  }).join('');
+}
+
+async function saveStep(n) {
+  const box = document.querySelector('.step[data-n="' + n + '"]');
+  const body = { product: prod(), step_number: n, campaign_name: box.querySelector('.f-name').value.trim(), delay_days: box.querySelector('.f-delay').value,
+    media_url: box.querySelector('.f-media').value.trim(), param_fields: [...box.querySelectorAll('.f-field:checked')].map(x => x.value) };
+  const order = FIELDS.map(f => f[0]); body.param_fields.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  flash('step-msg-' + n, 'Saving...', 'ok');
+  try {
+    const r = await fetch(API + '/steps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json(); if (d.error) throw new Error(d.error);
+    await loadStatus(); flash('step-msg-' + n, '✓ Saved', 'ok');
+  } catch (e) { flash('step-msg-' + n, 'Failed: ' + e.message, 'err'); }
+}
+async function removeStep(n) {
+  if (!confirm('Un-register step ' + n + '? Leads waiting for it will wait until it is registered again.')) return;
+  try {
+    const r = await fetch(API + '/steps?product=' + encodeURIComponent(prod()) + '&step_number=' + n, { method: 'DELETE' });
+    const d = await r.json(); if (d.error) throw new Error(d.error);
+    loadStatus();
+  } catch (e) { flash('step-msg-' + n, 'Failed: ' + e.message, 'err'); }
+}
+
+async function control(action) {
+  flash('engine-msg', '...', 'ok');
+  try {
+    const r = await fetch(API + '/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, product: prod() }) });
+    const d = await r.json(); if (d.error) throw new Error(d.error);
+    flash('engine-msg', '✓ ' + prod() + ': ' + d.state.status, 'ok'); loadStatus();
+  } catch (e) { flash('engine-msg', 'Failed: ' + e.message, 'err'); }
+}
+async function runNow() {
+  flash('engine-msg', 'Running tick...', 'ok');
+  try {
+    const r = await fetch(API + '/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phase: 'both', product: prod() }) });
+    const d = await r.json(); if (d.error) throw new Error(d.error);
+    flash('engine-msg', d.skipped ? 'Skipped: ' + d.reason : '✓ Sent ' + d.sent + ', failed ' + d.failed + ', waiting for a step ' + d.waiting, 'ok');
+    loadStatus(); loadPool();
+  } catch (e) { flash('engine-msg', 'Failed: ' + e.message, 'err'); }
+}
+async function checkToday() {
+  const p = $('check-panel'); p.style.display = 'block'; p.textContent = 'Checking...';
+  try {
+    const r = await fetch(API + '/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phase: 'check', product: prod() }) });
+    const d = await r.json(); if (d.error) throw new Error(d.error);
+    p.innerHTML = '<b>' + esc(d.product) + '</b> · engine ' + esc(d.engine) + ' · send window ' + (d.in_send_window ? 'open now' : 'closed now') +
+      '<br>Attendees on the card today and yesterday: ' + d.matched_today + ' · new leads that would join: ' + d.new_leads + (d.invalid_mobile ? ' · skipped, bad mobile: ' + d.invalid_mobile : '') +
+      '<br>Due to get a message on the next run: ' + d.due_existing + ' · waiting for an unregistered step: ' + d.waiting_for_step +
+      '<br>Sent today: ' + d.sent_today + ' · failed today: ' + d.failed_today + ' · step 1 registered: ' + (d.has_step1 ? 'yes' : 'no') +
+      '<br><span style="color:#5a7ab5">Last run: ' + esc(ist(d.last_run_at)) + '. This check changes nothing.</span>';
+  } catch (e) { p.innerHTML = '<span style="color:#b91c1c">Check failed: ' + esc(e.message) + '</span>'; }
+}
+
+async function loadPool() {
+  const ok = tick('pool');
+  $('pool-body').innerHTML = loadingRow(8);
+  try {
+    const q = new URLSearchParams({ product: prod() }); if ($('pool-status').value) q.set('status', $('pool-status').value);
+    const r = await fetch(API + '/pool?' + q); const d = await r.json();
+    if (!ok()) return;
+    if (d.error) throw new Error(d.error);
+    $('pool-counts').textContent = '— ' + d.total + ' leads · ' + (d.counts.active || 0) + ' active · ' + (d.counts.completed || 0) + ' completed · ' + (d.counts.removed || 0) + ' removed';
+    const rows = d.pool.slice().sort((a, b) => String(b.added_at).localeCompare(String(a.added_at)));
+    const show = rows.slice(0, 300);
+    $('pool-note').textContent = rows.length > show.length ? 'Showing the newest 300 of ' + rows.length + '.' : '';
+    $('pool-body').innerHTML = show.length ? show.map(p =>
+      '<tr><td>' + esc(p.fullname || '–') + '</td><td>' + esc(p.phone) + '</td><td>' + esc(p.bde_name || '–') + '</td><td>' + p.current_step + ' of 3</td>' +
+      '<td>' + esc(p.status) + (p.removed_reason ? ' (' + esc(p.removed_reason) + ')' : '') + '</td>' +
+      '<td>' + (p.last_send ? esc(p.last_send) + (p.last_error ? ' <span title="' + esc(p.last_error) + '">ⓘ</span>' : '') : '–') + '</td><td>' + esc(ist(p.last_sent_at)) + '</td>' +
+      '<td>' + (p.status === 'active' ? '<button class="btn-danger" onclick="removeLead(\'' + esc(p.phone) + '\')">Remove</button>' : '') + '</td></tr>').join('')
+      : '<tr><td colspan="8"><div class="empty-box">No leads yet.</div></td></tr>';
+  } catch (e) { if (!ok()) return; $('pool-body').innerHTML = failRow(8); }
+}
+async function removeLead(phone) {
+  if (!confirm('Take this lead out of the WhatsApp drip?')) return;
+  try { const r = await fetch(API + '/pool?phone=' + encodeURIComponent(phone), { method: 'DELETE' }); const d = await r.json(); if (d.error) throw new Error(d.error); loadPool(); loadStatus(); }
+  catch (e) { alert('Failed: ' + e.message); }
+}
+
+function loadAll() { clearAll(); loadStatus(); loadPool(); }
+$('product').addEventListener('change', () => { try { localStorage.setItem('tt-wa-product', prod()); } catch (e) {} loadAll(); });
+$('pool-status').addEventListener('change', loadPool);
+TTDatePicker.range($('f-from'), $('f-to'), { emptyLabel: 'All time' });
+$('f-to').addEventListener('change', loadStatus);
+$('refresh').onclick = loadAll;
+window.onload = loadAll;
+</script>
+</body>
+</html>
