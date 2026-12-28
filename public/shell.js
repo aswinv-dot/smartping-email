@@ -21,13 +21,9 @@
       id: 'whatsapp',
       name: 'WhatsApp x SmartPing',
       links: [
-        { label: 'Automation', href: '/wa-automation.html', icon: '⚙️' },
         { label: 'Drip Engine', href: '/wa-drip.html', icon: '💬' },
-        { label: 'Schedules', href: '/wa-schedule.html', icon: '🗓' },
         { label: 'Campaigns', href: '/wa-campaigns.html', icon: '📋' },
-        { label: "Today's Runs", href: '/wa-today.html', icon: '📅' },
         { label: 'Manual Send', href: '/wa-manual.html', icon: '▶' },
-        { label: 'Rules', href: '/wa-rules.html', icon: '⚙' },
         { label: 'Dashboard', href: '/wa-dashboard.html', icon: '📊' },
         { label: 'Send Test', href: '/wa-sendtest.html', icon: '🧪' },
       ],
