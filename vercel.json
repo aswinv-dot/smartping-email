@@ -10,6 +10,12 @@
     "pages/api/email/automation/overview.js": {
       "maxDuration": 60
     },
+    "pages/api/whatsapp/drip/overview.js": {
+      "maxDuration": 60
+    },
+    "pages/api/whatsapp/drip/journey.js": {
+      "maxDuration": 60
+    },
     "pages/api/whatsapp/drip/run.js": {
       "maxDuration": 300
     }

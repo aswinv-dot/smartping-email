@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Contacts — TerraTern</title>
+<link rel="icon" type="image/png" href="https://terratern.com/images/favicon.png"/>
+<link rel="stylesheet" href="/shell.css"/>
+<script src="/shell.js" defer></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#00215C;--blue:#255CC1;--bg:#f4f7fc;--surface:#fff;--border:#dde6f5;--text:#00215C;--muted:#5a7ab5;--muted2:#8aa4cc;--soft:#f4f7fc;--green:#1a9e5c;--red:#e03e3e;--font:'Inter',system-ui,sans-serif}
+[data-theme='dark']{--bg:#0f172a;--surface:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--muted2:#64748b;--soft:#162033}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh}
+.page{max-width:1280px;margin:0 auto;padding:22px 28px 60px}
+h1{font-size:19px;font-weight:700}
+.sub{font-size:12px;color:var(--muted);margin:3px 0 16px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+input,select{border:1.5px solid var(--border);border-radius:6px;padding:8px 10px;font:13px var(--font);color:var(--text);background:var(--surface);outline:none}
+input:focus,select:focus{border-color:var(--blue)}
+.btn{background:var(--surface);border:1.5px solid var(--border);border-radius:6px;padding:8px 12px;font:600 12px var(--font);color:var(--muted);cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}
+.btn:disabled{opacity:.5;cursor:default}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{padding:9px 10px;text-align:left;font-size:10.5px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--soft);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.r{text-align:right}
+.empty{padding:22px;text-align:center;color:var(--muted2);font-size:12px}
+.err{display:none;background:#fdf1f1;border:1px solid #f3c5c5;color:#b91c1c;border-radius:8px;padding:10px 14px;font-size:12px;margin-bottom:14px}
+.pill{font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--soft);color:var(--muted)}
+.pill.active{background:#e0f5ea;color:var(--green)}.pill.removed{background:#fdecea;color:var(--red)}
+.pager{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:12px;font-size:12px;color:var(--muted)}
+</style>
+<script>(function(){document.documentElement.setAttribute('data-theme',localStorage.getItem('theme')||'light');})();</script>
+</head>
+<body>
+<div class="page">
+  <h1>Contacts</h1>
+  <div class="sub" id="sub">Everyone in the WhatsApp drip · <span id="count">—</span></div>
+  <div class="err" id="err"></div>
+  <div class="bar">
+    <input id="search" placeholder="Search name, phone, email or lead id" style="min-width:260px"/>
+    <select id="f-status"><option value="">All statuses</option><option value="active">Active</option><option value="completed">Completed</option><option value="removed">Removed</option></select>
+    <select id="f-step"><option value="">Any step</option><option value="0">No message yet</option><option value="1">Reached step 1</option><option value="2">Reached step 2</option><option value="3">Reached step 3</option></select>
+    <select id="f-bde"><option value="">All BDEs</option></select>
+    <button class="btn" id="refresh">Refresh</button>
+  </div>
+  <div class="card"><table>
+    <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Lead id</th><th>Product</th><th>BDE</th><th>Status</th><th class="r">Step</th><th class="r">Sent</th><th class="r">Failed</th><th>Last message</th><th>Joined</th></tr></thead>
+    <tbody id="body"><tr><td colspan="12" class="empty">Loading…</td></tr></tbody>
+  </table></div>
+  <div class="pager"><button class="btn" id="prev">← Prev</button><span id="pg"></span><button class="btn" id="next">Next →</button></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const LIMIT = 100; let offset = 0, total = 0, _n = 0, debT = null;
+const ttProd = () => { try { return localStorage.getItem('tt-product') || ''; } catch (e) { return ''; } };
+const when = iso => iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '–';
+
+function clearAll() {
+  $('body').innerHTML = '<tr><td colspan="12" class="empty">Loading…</td></tr>';
+  $('count').textContent = '—'; $('pg').textContent = ''; $('err').style.display = 'none';
+  $('prev').disabled = $('next').disabled = true;
+}
+async function load() {
+  const my = ++_n, ok = () => my === _n;
+  clearAll();
+  const p = new URLSearchParams({ limit: LIMIT, offset });
+  if (ttProd()) p.set('product', ttProd());
+  if ($('f-status').value) p.set('status', $('f-status').value);
+  if ($('f-step').value) p.set('step', $('f-step').value);
+  if ($('f-bde').value) p.set('bde', $('f-bde').value);
+  if ($('search').value.trim()) p.set('search', $('search').value.trim());
+  try {
+    const r = await fetch('/api/whatsapp/drip/contacts?' + p, { credentials: 'same-origin' });
+    const d = await r.json().catch(() => ({}));
+    if (!ok()) return;
+    if (!r.ok || d.error) throw new Error(d.error || ('HTTP ' + r.status));
+    if (d.ready === false) { $('body').innerHTML = '<tr><td colspan="12" class="empty">The WhatsApp tables are not created yet. Run whatsapp_drip.sql in Supabase first.</td></tr>'; return; }
+    total = d.total;
+    $('count').textContent = total.toLocaleString('en-IN') + ' contacts' + (ttProd() ? ' · ' + ttProd() : '');
+    const keep = $('f-bde').value;
+    $('f-bde').innerHTML = '<option value="">All BDEs</option><option value="(none)">(no BDE)</option>' + d.bdes.map(b => '<option value="' + esc(b) + '">' + esc(b) + '</option>').join('');
+    $('f-bde').value = keep;
+    $('body').innerHTML = d.contacts.length ? d.contacts.map(c => '<tr><td><b>' + esc(c.fullname || '–') + '</b></td><td>' + esc(c.phone) + '</td><td>' + esc(c.email || '–') + '</td><td>' + esc(c.lead_id || '–') + '</td><td>' + esc(c.product) + '</td><td>' + esc(c.bde_name || '–') + '</td>' +
+      '<td><span class="pill ' + esc(c.status) + '">' + esc(c.status) + '</span>' + (c.removed_reason ? ' <span style="color:var(--muted2)">' + esc(c.removed_reason) + '</span>' : '') + '</td>' +
+      '<td class="r">' + c.top_step + '</td><td class="r">' + c.sent + '</td><td class="r">' + c.failed + '</td><td>' + when(c.last_sent_at) + '</td><td>' + when(c.added_at) + '</td></tr>').join('')
+      : '<tr><td colspan="12" class="empty">No contacts match.</td></tr>';
+    $('pg').textContent = total ? (offset + 1) + '–' + Math.min(offset + LIMIT, total) + ' of ' + total : '';
+    $('prev').disabled = offset <= 0; $('next').disabled = offset + LIMIT >= total;
+  } catch (e) {
+    if (!ok()) return;
+    $('err').textContent = "Couldn't load, try again. (" + e.message + ")"; $('err').style.display = 'block';
+    $('body').innerHTML = '<tr><td colspan="12" class="empty">Couldn\'t load.</td></tr>';
+  }
+}
+const reset = () => { offset = 0; load(); };
+['f-status', 'f-step', 'f-bde'].forEach(id => $(id).addEventListener('change', reset));
+$('search').addEventListener('input', () => { clearTimeout(debT); debT = setTimeout(reset, 400); });
+$('refresh').onclick = load;
+$('prev').onclick = () => { offset = Math.max(0, offset - LIMIT); load(); };
+$('next').onclick = () => { offset += LIMIT; load(); };
+window.TTProductChanged = () => { $('f-bde').value = ''; reset(); };
+window.onload = load;
+</script>
+</body>
+</html>

@@ -21,11 +21,14 @@
       id: 'whatsapp',
       name: 'WhatsApp x SmartPing',
       links: [
-        { label: 'Drip Engine', href: '/wa-drip.html', icon: '💬' },
+        { label: 'Dashboard', href: '/wa-overview.html', icon: '📊' },
+        { label: 'Automation', href: '/wa-drip.html', icon: '💬' },
         { label: 'Campaigns', href: '/wa-campaigns.html', icon: '📋' },
+        { label: 'Conversions Journey', href: '/wa-journey.html', icon: '🧭' },
+        { label: 'Contacts', href: '/wa-contacts.html', icon: '👥' },
         { label: 'Manual Send', href: '/wa-manual.html', icon: '▶' },
-        { label: 'Dashboard', href: '/wa-dashboard.html', icon: '📊' },
         { label: 'Send Test', href: '/wa-sendtest.html', icon: '🧪' },
+        { label: 'Old Dashboard', href: '/wa-dashboard.html', icon: '🗂' },
       ],
     },
     {
@@ -139,8 +142,10 @@
     // remembered (localStorage 'tt-product'); pages read it when they fetch data
     // and define window.TTProductChanged() to reload when it changes.
     const EMAIL_PATHS = ['/home.html', '/email-automation.html', '/compose.html', '/analytics.html', '/conversions-journey.html', '/contacts.html'];
-    const FOLLOWS = EMAIL_PATHS; // every Email x SmartPing page follows the product
-    if (EMAIL_PATHS.includes(window.location.pathname)) {
+    const WA_PATHS = ['/wa-overview.html', '/wa-journey.html', '/wa-contacts.html'];
+    const ON_WA = WA_PATHS.includes(window.location.pathname);
+    const FOLLOWS = EMAIL_PATHS.concat(WA_PATHS); // these pages follow the product
+    if (EMAIL_PATHS.includes(window.location.pathname) || ON_WA) {
       const PRODUCTS = ['Opportunity Card', 'Nurses & Physiotherapists', 'Canada PR', 'Australia PR'];
       let cur = getPref('tt-product', '');
       if (cur && !PRODUCTS.includes(cur)) cur = '';
@@ -148,7 +153,7 @@
       const checkLive = () => {
         notLive = false;
         renderNote(); // clear the old "not live" note at once, do not wait for the answer
-        if (!cur) return;
+        if (!cur || ON_WA) return;
         const asked = cur;
         fetch('/api/email/automation/product-emails?product=' + encodeURIComponent(cur), { credentials: 'same-origin' })
           .then(r => r.json()).then(d => { if (asked !== cur) return; notLive = d.live === false; renderNote(); }).catch(() => {});
@@ -168,7 +173,7 @@
         if (connected === false) { note.textContent = "Product data isn't connected yet, so these numbers are not filtered."; note.className = 'shell-product-note warn'; return; }
         note.textContent = connected ? `Showing ${cur} only.` : ''; note.className = 'shell-product-note';
       };
-      fetch('/api/email/automation/product-status', { credentials: 'same-origin' })
+      if (!ON_WA) fetch('/api/email/automation/product-status', { credentials: 'same-origin' })
         .then(r => r.json()).then(d => { connected = !!d.enabled; renderNote(); }).catch(() => {});
       sel.addEventListener('change', () => {
         cur = sel.value; setPref('tt-product', cur); renderNote(); checkLive();
