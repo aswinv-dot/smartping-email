@@ -27,8 +27,6 @@
         { label: 'Conversions Journey', href: '/wa-journey.html', icon: '🧭' },
         { label: 'Contacts', href: '/wa-contacts.html', icon: '👥' },
         { label: 'Manual Send', href: '/wa-manual.html', icon: '▶' },
-        { label: 'Send Test', href: '/wa-sendtest.html', icon: '🧪' },
-        { label: 'Old Dashboard', href: '/wa-dashboard.html', icon: '🗂' },
       ],
     },
     {

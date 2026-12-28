@@ -80,8 +80,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:1
 .test-result{font-size:10px;color:var(--muted);margin-top:4px;display:none}
 
 /* SIDE PANEL */
-.side-panel{width:0;flex-shrink:0;background:var(--surface);border-left:1.5px solid var(--border);overflow:hidden;display:flex;flex-direction:column;transition:width .25s ease}
-.side-panel.open{width:360px}
+.side-panel{width:380px;flex-shrink:0;background:var(--surface);border-left:1.5px solid var(--border);overflow:hidden;display:flex;flex-direction:column;transition:width .25s ease}
+.side-panel.open{width:380px}
 .panel-header{background:var(--navy);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
 .panel-title{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--sky);font-weight:700}
 .panel-close{background:transparent;border:none;color:rgba(255,255,255,.5);font-size:20px;cursor:pointer;line-height:1;padding:0 4px}
@@ -160,10 +160,10 @@ code{font-size:10px;background:#f0f4fb;padding:1px 4px;border-radius:3px;font-fa
   </div>
 
   <!-- SIDE PANEL — no overlay, pushes kanban -->
-  <div class="side-panel" id="side-panel">
+  <div class="side-panel open" id="side-panel">
     <div class="panel-header">
       <div class="panel-title" id="panel-title">Add Campaign</div>
-      <button class="panel-close" onclick="closePanel()">×</button>
+      <button class="panel-close" onclick="resetForm()" title="Clear the editor">×</button>
     </div>
     <div class="panel-body">
       <div class="form-group">
@@ -217,6 +217,15 @@ code{font-size:10px;background:#f0f4fb;padding:1px 4px;border-radius:3px;font-fa
       <button class="btn-ghost" style="width:100%;font-size:11px" onclick="previewCampaign()">👁 Preview Params</button>
       <div id="c-preview-result" style="display:none;margin-top:8px"></div>
       <div class="divider"></div>
+      <div class="form-group">
+        <label class="form-label">Send a test to <span style="color:var(--muted2);font-weight:400;text-transform:none">(number with country code, e.g. 919876543210)</span></label>
+        <div style="display:flex;gap:8px">
+          <input class="form-input" id="test-phone" type="tel" placeholder="91XXXXXXXXXX" style="flex:1"/>
+          <button class="btn" id="test-btn" onclick="testCampaign()" style="background:#7c3aed;white-space:nowrap">🧪 Test</button>
+        </div>
+        <div class="form-hint">Sends the campaign named above, with the Test Values (or the parameters if there are no test values).</div>
+        <div class="status-msg" id="test-msg"></div>
+      </div>
       <div class="btn-row">
         <button class="btn" onclick="saveCampaign()">Save</button>
         <button class="btn-ghost" onclick="resetForm()">Clear</button>
@@ -232,7 +241,6 @@ const CAMPAIGNS_API  = "/api/whatsapp/campaigns";
 const METABASE_PROXY = "/api/whatsapp/metabase-proxy";
 const SMARTPING_URL  = "/api/whatsapp/smartping";
 const APIKEY         = 'server-side';
-const TEST_PHONE     = "917094956963";
 
 let campaigns=[], editCampName=null, leadsCache=null;
 let params=[], testParams=[], campStatusFilter='all';
@@ -252,10 +260,7 @@ function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt
 function openPanel(){
   document.getElementById('side-panel').classList.add('open');
 }
-function closePanel(){
-  document.getElementById('side-panel').classList.remove('open');
-  resetForm();
-}
+function closePanel(){ resetForm(); }
 
 // ── FILTER ────────────────────────────────────────────────────
 function setCampFilter(f){
@@ -331,10 +336,8 @@ function renderCard(c,css){
       ${c.media_url?`<div style="font-size:9px;color:var(--blue);margin-bottom:4px">📎 ${c.media_type||'media'}</div>`:''}
       <div class="h-card-actions">
         <button class="btn-ghost" style="padding:3px 8px;font-size:10px" onclick="editCampaign('${c.campaign_name}')">Edit</button>
-        <button class="btn-ghost" style="padding:3px 8px;font-size:10px;border-color:var(--yellow);color:var(--amber)" id="test-btn-${c.campaign_name}" onclick="testCampaign('${c.campaign_name}')">▶ Test</button>
         <button class="btn-danger" onclick="deleteCampaign('${c.campaign_name}')">Delete</button>
       </div>
-      <div id="test-result-${c.campaign_name}" class="test-result"></div>
     </div>
   </div>`;
 }
@@ -357,7 +360,7 @@ async function saveCampaign(){
     if(data.error) throw new Error(data.error);
     await loadCampaigns();
     showMsg('✓ Saved','ok');
-    setTimeout(closePanel,800);
+    
   }catch(e){showMsg('Failed: '+e.message,'err');}
 }
 
@@ -458,26 +461,30 @@ async function previewCampaign(){
 }
 
 // ── TEST ──────────────────────────────────────────────────────
-async function testCampaign(name){
-  const c=campaigns.find(c=>c.campaign_name===name); if(!c) return;
-  const btn=document.getElementById(`test-btn-${name}`);
-  const result=document.getElementById(`test-result-${name}`);
-  const p=(c.test_params&&c.test_params.length)?c.test_params:(c.template_params||[]);
-  btn.disabled=true; btn.textContent='...';
-  result.style.display='block'; result.style.color='var(--muted)'; result.textContent='Sending...';
+async function testCampaign(){
+  const name=document.getElementById('c-name').value.trim();
+  const msg=document.getElementById('test-msg');
+  const btn=document.getElementById('test-btn');
+  const phone=document.getElementById('test-phone').value.replace(/[\s+\-()]/g,'');
+  const say=(t,c)=>{msg.textContent=t;msg.className='status-msg '+(c||'');};
+  if(!name){say('Enter the campaign name first','err');return;}
+  if(!/^\d{11,15}$/.test(phone)){say('Enter the full number with country code, digits only (for India: 91 and then 10 digits)','err');return;}
+  try{localStorage.setItem('wa-test-phone',phone);}catch(e){}
+  const mp=testParams.filter(p=>p.trim()), tp=params.filter(p=>p.trim());
+  const p=mp.length?mp:tp;
+  const mediaUrl=document.getElementById('c-media-url').value.trim();
+  btn.disabled=true; btn.textContent='...'; say('Sending...');
   try{
     const res=await fetch(SMARTPING_URL,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({apiKey:APIKEY,campaignName:name,destination:TEST_PHONE,
-        userName:"Aswin Raaju",templateParams:p,source:"test-fire",
-        media:c.media_url?{url:c.media_url,filename:"media"}:{},
+      body:JSON.stringify({apiKey:APIKEY,campaignName:name,destination:phone,
+        userName:"Test",templateParams:p,source:"test-fire",
+        media:mediaUrl?{url:mediaUrl,filename:"media"}:{},
         buttons:[],carouselCards:[],location:{},attributes:{},
-        paramsFallbackValue:{FirstName:"Aswin"}})});
-    const data=await res.json();
-    if(res.ok){result.style.color='var(--green)';result.textContent='✓ Sent to +917094956963';}
-    else{result.style.color='var(--red)';result.textContent='✗ '+(data.message||'Failed');}
-  }catch(e){result.style.color='var(--red)';result.textContent='✗ '+e.message;}
-  btn.disabled=false; btn.textContent='▶ Test';
-  setTimeout(()=>{result.style.display='none';},5000);
+        paramsFallbackValue:{FirstName:"Test"}})});
+    const data=await res.json().catch(()=>({}));
+    if(res.ok) say('✓ Test sent to +'+phone,'ok'); else say('✗ '+(data.message||data.error||'Failed'),'err');
+  }catch(e){say('✗ '+e.message,'err');}
+  btn.disabled=false; btn.textContent='🧪 Test';
 }
 
 // ── RESET ─────────────────────────────────────────────────────
@@ -487,6 +494,7 @@ function resetForm(){
   document.getElementById('c-media-type').value='';
   document.getElementById('c-program').value='Germany Opportunity Card';
   document.getElementById('c-msg').textContent='';
+  document.getElementById('test-msg').textContent='';
   document.getElementById('c-preview-result').style.display='none';
   document.getElementById('panel-title').textContent='Add Campaign';
   testParams=[];
@@ -498,7 +506,7 @@ function showMsg(txt,type){
   setTimeout(()=>el.textContent='',3000);
 }
 
-window.onload=()=>{ loadCampaigns(); addParam(); addParam(); };
+window.onload=()=>{ loadCampaigns(); addParam(); addParam(); try{document.getElementById('test-phone').value=localStorage.getItem('wa-test-phone')||'91';}catch(e){document.getElementById('test-phone').value='91';} };
 </script>
 </body>
 </html>
