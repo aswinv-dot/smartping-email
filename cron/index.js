@@ -173,6 +173,7 @@ async function runEmailAutomationPhase(phase) {
 }
 cron.schedule('0 12 * * *', () => runEmailAutomationPhase('both'), { timezone: 'UTC' }); // 5:30 PM IST
 cron.schedule('0 13 * * *', () => runEmailAutomationPhase('both'), { timezone: 'UTC' }); // 6:30 PM IST (5 PM webinars)
+cron.schedule('0 15 * * *', () => runEmailAutomationPhase('both'), { timezone: 'UTC' }); // 8:30 PM IST (7 PM webinars)
 cron.schedule('0 16 * * *', () => runEmailAutomationPhase('both'), { timezone: 'UTC' }); // 9:30 PM IST
 
 // ── WHATSAPP DRIP ENGINE (SmartPing, 3 steps) ───────────────────
