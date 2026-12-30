@@ -21,6 +21,11 @@ export default async function handler(req, res) {
       const num = (v) => Number(String(v == null ? '' : v).replace(/,/g, '')) || 0;
       const first = raw[0] || {};
       const legacy = !('call_date' in first) && ('calls_made' in first); // the old December report
+      const cols = Object.keys(first);
+      if (raw.length && !('call_date' in first) && !legacy) {
+        const kind = ('last_disposal' in first || 'lead_id' in first) ? 'This card holds the lead-wise query (one row per lead), not the tracker card. Paste ai_call_tracker_card.sql into the question and choose "Replace original question".' : 'This card does not have the columns the tracker needs.';
+        throw new Error(`${kind} Rows: ${raw.length}. Columns found: ${cols.join(', ') || 'none'}. Needed: call_date, product, disposal, calls, leads, minutes.`);
+      }
       if (!legacy) {
         for (const x of raw) {
           const d = String(x.call_date || '').slice(0, 10);
@@ -54,6 +59,7 @@ export default async function handler(req, res) {
           parts.forEach((q) => rows.push({ d, p, s: q[0], c: q[1], l: 0, m: mins * (q[1] / tot) }));
         }
       }
+      if (raw.length && !rows.length) throw new Error(`The card returned ${raw.length} rows but none had a usable call_date (needs YYYY-MM-DD). First row: ${JSON.stringify(first).slice(0, 300)}`);
       cache = { at: Date.now(), rows, legacy };
     }
     res.setHeader('Cache-Control', 'no-store');

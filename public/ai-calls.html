@@ -275,7 +275,12 @@ tr.tot td{font-weight:700;background:var(--soft)}
   function load(fresh) {
     $('apply').disabled = true; $('refresh').disabled = true;
     $('asof').textContent = 'Loading…';
-    return fetch('/api/aicalls/summary' + (fresh ? '?fresh=1' : ''), { credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
+    return fetch('/api/aicalls/summary' + (fresh ? '?fresh=1' : ''), { credentials: 'same-origin' }).then(function (r) { return r.text().then(function (t) {
+      var j; try { j = JSON.parse(t); } catch (e) {
+        var hint = r.status === 504 || /TIMEOUT/i.test(t) ? ' The server took too long: the Metabase card is probably returning too many rows or is slow.' : r.status === 413 || /too large|payload/i.test(t) ? ' The answer was too large for the server.' : '';
+        j = { error: 'bad_response', message: 'The server did not send data (HTTP ' + r.status + ').' + hint + ' It said: ' + (t.replace(/\s+/g, ' ').trim().slice(0, 300) || '(empty)') };
+      }
+      return { ok: r.ok, j: j }; }); }).then(function (x) {
       if (!x.ok || x.j.error) { $('msg').innerHTML = '<div class="err">' + esc(x.j.message || x.j.error || 'Could not load') + '</div>'; $('asof').textContent = ''; return; }
       $('msg').innerHTML = '';
       ROWS = x.j.rows || []; LEGACY = !!x.j.legacy;
