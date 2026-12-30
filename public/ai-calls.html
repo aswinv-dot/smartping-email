@@ -83,11 +83,12 @@ tr.tot td{font-weight:700;background:#f7faff}
   </div>
 
   <div id="msg"></div>
+  <div id="note"></div>
   <div id="body"></div>
 </div>
 <script>
 (function () {
-  var ROWS = [], state = { tab: 'ov', per: 'day' }, pendPer = 'day', A = { f: '', t: '', p: '' }, loadedAt = null;
+  var ROWS = [], state = { tab: 'ov', per: 'day' }, pendPer = 'day', A = { f: '', t: '', p: '' }, loadedAt = null, LEGACY = false;
   var PALETTE = ['#255CC1', '#1a9e5c', '#e03e3e', '#d98a00', '#7a4cc2', '#12a4b8', '#8aa4cc', '#c2528a', '#5d6d7e'];
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -144,7 +145,7 @@ tr.tot td{font-weight:700;background:#f7faff}
   function tiles(a) {
     return '<div class="tiles">' +
       tile('Calls made', fmt(a.calls)) +
-      tile('Leads called', fmt(a.leads), 'counted once per day') +
+      tile('Leads called', LEGACY ? '—' : fmt(a.leads), LEGACY ? 'not in the old report' : 'counted once per day') +
       tile('Connected', fmt(a.att), 'call has a disposal') +
       tile('Connectivity', pct(a.att, a.calls), 'connected ÷ calls') +
       tile('Interested', fmt(a.int), pct(a.int, a.att) + ' of connected') +
@@ -157,7 +158,7 @@ tr.tot td{font-weight:700;background:#f7faff}
   }
   function head(first) { return '<tr><th>' + first + '</th><th>Calls</th><th>Leads</th><th>Connected</th><th>Connectivity</th><th>Interested</th><th>Interested %</th><th>Not interested</th><th>NI %</th><th>Not clear</th><th>NC %</th><th>Not attended</th><th>Minutes</th><th>Avg min</th></tr>'; }
   function line(name, a, cls) {
-    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + esc(name) + '</td><td>' + fmt(a.calls) + '</td><td>' + fmt(a.leads) + '</td><td>' + fmt(a.att) + '</td><td>' + pct(a.att, a.calls) + '</td><td>' + fmt(a.int) + '</td><td>' + pct(a.int, a.att) + '</td><td>' + fmt(a.ni) + '</td><td>' + pct(a.ni, a.att) + '</td><td>' + fmt(a.nc) + '</td><td>' + pct(a.nc, a.att) + '</td><td>' + fmt(a.na) + '</td><td>' + k1(a.min) + '</td><td>' + (a.att ? k1(a.min / a.att) : '—') + '</td></tr>';
+    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + esc(name) + '</td><td>' + fmt(a.calls) + '</td><td>' + (LEGACY ? '—' : fmt(a.leads)) + '</td><td>' + fmt(a.att) + '</td><td>' + pct(a.att, a.calls) + '</td><td>' + fmt(a.int) + '</td><td>' + pct(a.int, a.att) + '</td><td>' + fmt(a.ni) + '</td><td>' + pct(a.ni, a.att) + '</td><td>' + fmt(a.nc) + '</td><td>' + pct(a.nc, a.att) + '</td><td>' + fmt(a.na) + '</td><td>' + k1(a.min) + '</td><td>' + (a.att ? k1(a.min / a.att) : '—') + '</td></tr>';
   }
   // bars = calls per period, split into Connected (green) and Not attended (grey)
   function trendChart(keys, by) {
@@ -264,11 +265,12 @@ tr.tot td{font-weight:700;background:#f7faff}
     return fetch('/api/aicalls/summary' + (fresh ? '?fresh=1' : ''), { credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
       if (!x.ok || x.j.error) { $('msg').innerHTML = '<div class="card"><div class="err">' + esc(x.j.message || x.j.error || 'Could not load') + '</div></div>'; $('asof').textContent = ''; return; }
       $('msg').innerHTML = '';
-      ROWS = x.j.rows || [];
+      ROWS = x.j.rows || []; LEGACY = !!x.j.legacy;
       var keep = $('prod').value, ps = {}; ROWS.forEach(function (r) { ps[r.p] = 1; });
       $('prod').innerHTML = '<option value="">All products</option>' + Object.keys(ps).sort().map(function (p) { return '<option value="' + esc(p) + '">' + esc(p) + '</option>'; }).join('');
       $('prod').value = ps[keep] ? keep : '';
       loadedAt = new Date(x.j.as_of); stamp();
+      $('note').innerHTML = !LEGACY ? '' : '<div class="hint" style="margin:0 0 12px">Showing the old December report: Leads called is not available, and calls are grouped as Interested, Not interested, Not clear, Not attended and Other. Minutes are shared across disposals in proportion to calls.</div>';
       if (!ROWS.length) $('msg').innerHTML = '<div class="card"><div class="empty">The card returned no calls.</div></div>';
       render();
     }).catch(function (e) { $('msg').innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>'; $('asof').textContent = ''; })
