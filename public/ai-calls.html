@@ -7,80 +7,98 @@
 <link rel="icon" type="image/png" href="https://terratern.com/images/favicon.png"/>
 <link rel="stylesheet" href="/shell.css"/>
 <script src="/shell.js" defer></script>
+<script src="/date-picker.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--navy:#00215C;--blue:#255CC1;--bg:#f4f7fc;--surface:#fff;--border:#dde6f5;--text:#00215C;--muted:#5a7ab5;--muted2:#8aa4cc;--green:#1a9e5c;--red:#e03e3e;--amber:#d98a00;--font:'Inter',system-ui,sans-serif;--radius:8px;--shadow:0 1px 4px rgba(0,33,92,.08)}
-body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;padding-bottom:80px}
-.wrap{max-width:1250px;margin:0 auto;padding:24px 32px}
-h1{font-size:20px;margin-bottom:4px}
-.lead{font-size:12px;color:var(--muted);margin-bottom:16px}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 22px;margin-bottom:18px}
-.sec{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;font-weight:600}
-.row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
-label{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;display:block;margin-bottom:5px}
-input,select{border:1.5px solid var(--border);border-radius:6px;padding:8px 10px;font-family:var(--font);font-size:13px;color:var(--text);background:#fff;outline:none}
-input:focus,select:focus{border-color:var(--blue)}
+:root{--navy:#00215C;--blue:#255CC1;--sky:#9acbfd;--bg:#f4f7fc;--surface:#fff;--border:#dde6f5;--text:#00215C;--muted:#5a7ab5;--muted2:#8aa4cc;--green:#1a9e5c;--red:#e03e3e;--accent:#e8743b;--soft:#f4f7fc;--font:'Inter',system-ui,sans-serif}
+[data-theme='dark']{--bg:#0f172a;--surface:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--muted2:#64748b;--soft:#162033;--navy:#e2e8f0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh}
+.page{max-width:1180px;margin:0 auto;padding:22px 28px 60px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:19px;font-weight:700}
+.sub{font-size:12px;color:var(--muted);margin-top:3px}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tools select{border:1.5px solid var(--border);border-radius:6px;padding:8px 10px;font:13px var(--font);color:var(--text);background:var(--surface);outline:none;min-width:150px}
+.tools select:focus{border-color:var(--blue)}
 .seg{display:inline-flex;border:1.5px solid var(--border);border-radius:6px;overflow:hidden}
-.seg button{background:#fff;border:none;padding:8px 16px;font-family:var(--font);font-size:12px;font-weight:600;color:var(--muted);cursor:pointer}
+.seg button{background:var(--surface);border:none;padding:8px 13px;font:600 12px var(--font);color:var(--muted);cursor:pointer}
 .seg button.on{background:var(--blue);color:#fff}
-button.btn{background:var(--blue);color:#fff;border:none;padding:10px 22px;cursor:pointer;font-family:var(--font);font-size:13px;font-weight:600;border-radius:6px}
-button.btn:hover{background:var(--navy)}
-button.ghost{background:transparent;color:var(--blue);border:1.5px solid var(--blue);padding:9px 14px;cursor:pointer;font-family:var(--font);font-size:12px;font-weight:600;border-radius:6px}
-button:disabled{opacity:.6;cursor:wait}
-.tabs{display:flex;gap:4px;border-bottom:2px solid var(--border);margin-bottom:18px}
-.tabs button{background:none;border:none;padding:10px 18px;font-family:var(--font);font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
-.tabs button.on{color:var(--navy);border-bottom-color:var(--blue)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.tile{background:#f0f5ff;border:1px solid var(--border);border-radius:6px;padding:12px;text-align:center}
-.tile b{display:block;font-size:22px;font-weight:800}
-.tile span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:600}
-.tile small{display:block;font-size:10px;color:var(--muted2);margin-top:2px}
+.btn{background:var(--surface);border:1.5px solid var(--border);border-radius:6px;padding:8px 12px;font:600 12px var(--font);color:var(--muted);cursor:pointer}
+.btn:hover{border-color:var(--blue);color:var(--blue)}
+.btn.go{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.go:hover{background:var(--navy);color:#fff}
+.btn:disabled{opacity:.6;cursor:wait}
+.stamp{font-size:11px;color:var(--muted2);width:100%;text-align:right;margin-top:-6px;margin-bottom:10px;min-height:14px}
+.err{background:#fdf1f1;border:1px solid #f3c5c5;color:#b91c1c;border-radius:8px;padding:10px 14px;font-size:12px;margin-bottom:14px}
+.notice{font-size:11.5px;color:var(--muted);background:var(--soft);border:1px solid var(--border);border-radius:8px;padding:9px 13px;margin-bottom:14px;line-height:1.6}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:14px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:13px 15px}
+.kpi.wide{grid-column:span 2}
+.kpi .l{font-size:10.5px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.kpi .v{font-size:22px;font-weight:700;margin-top:6px;letter-spacing:-.3px}
+.kpi .s{font-size:11px;color:var(--muted2);margin-top:3px;min-height:14px;line-height:1.5}
+#tip{position:fixed;z-index:99998;display:none;pointer-events:none;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 20px rgba(0,33,92,.14);padding:10px 12px;font-size:12px;min-width:200px}
+#tip b{display:block;margin-bottom:6px;font-size:12px}
+#tip div{display:flex;justify-content:space-between;gap:18px;line-height:1.7}
+#tip div span{color:var(--muted)}
+#tip hr{border:none;border-top:1px solid var(--soft);margin:4px 0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:15px 18px;margin-bottom:14px}
+.ct{font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.ct small{font-size:10.5px;letter-spacing:0;text-transform:none;font-weight:400;color:var(--muted2)}
+.two{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+.bars{display:flex;align-items:flex-end;gap:3px;height:170px;border-bottom:1px solid var(--border);position:relative;margin-top:18px}
+.col{flex:1;min-width:2px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;cursor:default}
+.col .stack{display:flex;flex-direction:column;justify-content:flex-end;border-radius:2px 2px 0 0;overflow:hidden}
+.col .stack i{display:block;width:100%}
+.col:hover{background:rgba(37,92,193,.08)}
+.axis{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted2);margin-top:5px}
+.ymax{position:absolute;top:-16px;left:0;font-size:10px;color:var(--muted2)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.fun{display:grid;grid-template-columns:78px 1fr 112px;gap:10px;align-items:center;margin-bottom:12px;font-size:12px;cursor:default}
+.fun .bg{height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
+.fun .fg{height:100%;border-radius:4px}
+.fun .n{text-align:right;white-space:nowrap}
+.fun .n span{color:var(--muted2);font-size:11px;margin-left:4px}
+.note{font-size:11px;color:var(--muted2);margin-top:6px;line-height:1.6}
 table{width:100%;border-collapse:collapse;font-size:12px}
-th{text-align:right;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);padding:8px;border-bottom:2px solid var(--border);white-space:nowrap}
+th{padding:8px 10px;text-align:right;font-size:10.5px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--soft);white-space:nowrap;text-align:right}
 th:first-child,td:first-child{text-align:left}
-td{padding:8px;border-bottom:1px solid #f0f4fb;text-align:right;white-space:nowrap}
-tr.tot td{font-weight:700;background:#f7faff}
-.scroll{overflow-x:auto;max-height:520px;overflow-y:auto}
-.hint{font-size:11px;color:var(--muted2);margin-top:8px}
-.err{color:var(--red);font-size:13px;font-weight:600}
-.empty{color:var(--muted2);font-size:13px;padding:24px;text-align:center}
-.bars{display:flex;align-items:flex-end;gap:3px;height:190px;border-bottom:1px solid var(--border);padding-top:8px}
-.bcol{flex:1;min-width:6px;display:flex;flex-direction:column;justify-content:flex-end;height:100%;position:relative}
-.bcol .seg1{width:100%;display:block}
-.bx{display:flex;gap:3px;margin-top:4px;font-size:9px;color:var(--muted2)}
-.bx span{flex:1;min-width:6px;text-align:center;overflow:hidden;white-space:nowrap}
-.hb{display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;margin-bottom:8px;font-size:12px}
-.hbar{display:flex;height:22px;background:#eef3fc;border-radius:4px;overflow:hidden}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:10px 0 4px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-@media(max-width:900px){.two{grid-template-columns:1fr}.wrap{padding:16px}.hb{grid-template-columns:100px 1fr 70px}}
+tr:last-child td{border-bottom:none}
+tr.tot td{font-weight:700;background:var(--soft)}
+.scroll{overflow-x:auto}
+.scroll.tall{max-height:460px;overflow-y:auto}
+.share{display:inline-block;vertical-align:middle;width:70px;height:7px;background:var(--soft);border-radius:4px;overflow:hidden;margin-left:10px}
+.share i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.hb{display:grid;grid-template-columns:130px 1fr 110px;gap:10px;align-items:center;margin-bottom:10px;font-size:12px;cursor:default}
+.hb .bg{height:14px;background:var(--soft);border-radius:4px;overflow:hidden}
+.hb .fg{height:100%;border-radius:4px}
+.hb .n{text-align:right;white-space:nowrap;font-weight:600}
+.hb .n span{color:var(--muted2);font-weight:400;margin-left:4px}
+.empty{color:var(--muted2);font-size:12px;padding:14px 0;text-align:center}
+@media(max-width:1000px){.kpi.wide{grid-column:span 1}.kpis{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}
+@media(max-width:560px){.kpis{grid-template-columns:repeat(2,1fr)}.page{padding:16px}.hb{grid-template-columns:90px 1fr 90px}}
 </style>
+<script>(function(){var t=localStorage.getItem('theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
 </head>
 <body>
-<div class="wrap">
-  <h1>AI Call Tracker</h1>
-  <div class="lead">AI calls to leads: how many were made, how many were picked up, and what the leads said. All dates are IST. Data covers the last 120 days.</div>
-
-  <div class="card">
-    <div class="row">
-      <div><label>From</label><input type="date" id="from"/></div>
-      <div><label>To</label><input type="date" id="to"/></div>
-      <div><label>Product</label><select id="prod"><option value="">All products</option></select></div>
-      <div><label>View</label>
-        <div class="seg" id="per"><button data-p="day" class="on">Daily</button><button data-p="week">Weekly</button><button data-p="month">Monthly</button></div>
-      </div>
-      <div><button class="btn" id="apply">Apply</button></div>
-      <div><button class="ghost" id="refresh">Refresh data</button></div>
-      <div id="asof" class="hint" style="margin:0 0 8px auto"></div>
+<div id="tip"></div>
+<div class="page">
+  <div class="head">
+    <div>
+      <h1>AI Call Tracker</h1>
+      <div class="sub">AI calls to leads: how many were made, picked up, and what the leads said · IST</div>
+    </div>
+    <div class="tools">
+      <select id="prod"><option value="">All products</option></select>
+      <input type="date" id="f-from"/><input type="date" id="f-to"/>
+      <div class="seg" id="per"><button data-p="day" class="on">Daily</button><button data-p="week">Weekly</button><button data-p="month">Monthly</button></div>
+      <button class="btn go" id="apply">Apply</button>
+      <button class="btn" id="refresh" title="Reload the latest numbers">Refresh</button>
     </div>
   </div>
-
-  <div class="tabs" id="tabs">
-    <button data-t="ov" class="on">Overview</button>
-    <button data-t="pr">Product-wise</button>
-    <button data-t="di">Disposal-wise</button>
-  </div>
+  <div class="stamp" id="asof"></div>
 
   <div id="msg"></div>
   <div id="note"></div>
@@ -88,28 +106,32 @@ tr.tot td{font-weight:700;background:#f7faff}
 </div>
 <script>
 (function () {
-  var ROWS = [], state = { tab: 'ov', per: 'day' }, pendPer = 'day', A = { f: '', t: '', p: '' }, loadedAt = null, LEGACY = false;
-  var PALETTE = ['#255CC1', '#1a9e5c', '#e03e3e', '#d98a00', '#7a4cc2', '#12a4b8', '#8aa4cc', '#c2528a', '#5d6d7e'];
+  var ROWS = [], LEGACY = false, loadedAt = null;
+  var state = { per: 'day' }, pendPer = 'day', A = { f: '', t: '', p: '' }, TIPS = [];
+  var COL = { conn: '#1a9e5c', na: '#cfd9ec', int: '#1a9e5c', ni: '#e03e3e', nc: '#d98a00', other: '#8aa4cc', calls: '#255CC1' };
+  var DCOL = { 'interested': '#1a9e5c', 'not interested': '#e03e3e', 'not clear': '#d98a00', '(not attended)': '#b6c3dc', 'other': '#8aa4cc' };
+  var EXTRA = ['#255CC1', '#7a4cc2', '#12a4b8', '#c2528a', '#e8743b'];
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var fmt = function (n) { return Math.round(n).toLocaleString('en-IN'); };
   var pct = function (a, b) { return b > 0 ? (a / b * 100).toFixed(1) + '%' : '—'; };
   var k1 = function (n) { return (Math.round(n * 10) / 10).toLocaleString('en-IN'); };
 
-  // ---- dates (plain strings, no timezone surprises) ----
+  // ---- dates (plain strings) ----
   function ymd(d) { return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
   function parse(s) { var p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
   function addDays(s, n) { var d = parse(s); d.setUTCDate(d.getUTCDate() + n); return ymd(d); }
   function todayIST() { return ymd(new Date(Date.now() + 330 * 60000)); }
   function monday(s) { var d = parse(s), w = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - w); return ymd(d); }
   function pkey(s) { return state.per === 'day' ? s : state.per === 'week' ? monday(s) : s.slice(0, 7); }
+  var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function plabel(k) {
-    var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     if (state.per === 'month') return M[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4);
-    var d = parse(k); var t = d.getUTCDate() + ' ' + M[d.getUTCMonth()];
+    var d = parse(k), t = d.getUTCDate() + ' ' + M[d.getUTCMonth()];
     return state.per === 'week' ? 'Week of ' + t : t;
   }
-  function plabelShort(k) { return state.per === 'month' ? plabel(k).slice(0, 3) : parse(k).getUTCDate() + '/' + (parse(k).getUTCMonth() + 1); }
+  function pshort(k) { return state.per === 'month' ? M[+k.slice(5, 7) - 1] : parse(k).getUTCDate() + ' ' + M[parse(k).getUTCMonth()]; }
+  var PNAME = function () { return state.per === 'day' ? 'day' : state.per === 'week' ? 'week' : 'month'; };
 
   // ---- numbers ----
   function blank() { return { calls: 0, leads: 0, min: 0, att: 0, int: 0, ni: 0, nc: 0, na: 0, disp: {} }; }
@@ -123,166 +145,157 @@ tr.tot td{font-weight:700;background:#f7faff}
     a.disp[r.s] = (a.disp[r.s] || 0) + r.c;
     return a;
   }
-  function filtered() {
-    var f = A.f, t = A.t, p = A.p;
-    return ROWS.filter(function (r) { return (!f || r.d >= f) && (!t || r.d <= t) && (!p || r.p === p); });
-  }
-  function group(rows, keyFn) {
-    var m = {}; rows.forEach(function (r) { var k = keyFn(r); m[k] = add(m[k] || blank(), r); }); return m;
-  }
-  // every period between from and to shows up, even with 0 calls
+  function filtered() { return ROWS.filter(function (r) { return (!A.f || r.d >= A.f) && (!A.t || r.d <= A.t) && (!A.p || r.p === A.p); }); }
+  function group(rows, keyFn) { var m = {}; rows.forEach(function (r) { var k = keyFn(r); m[k] = add(m[k] || blank(), r); }); return m; }
   function periodKeys(rows) {
     var f = A.f || (rows[0] && rows[0].d), t = A.t || todayIST();
     if (!f) return [];
-    var keys = [], seen = {}, d = f, guard = 0;
-    while (d <= t && guard++ < 400) { var k = pkey(d); if (!seen[k]) { seen[k] = 1; keys.push(k); } d = addDays(d, 1); }
+    var keys = [], seen = {}, d = f, g = 0;
+    while (d <= t && g++ < 800) { var k = pkey(d); if (!seen[k]) { seen[k] = 1; keys.push(k); } d = addDays(d, 1); }
     return keys;
   }
-  function colorOf(name, all) { var i = all.indexOf(name); return i < 0 ? PALETTE[PALETTE.length - 1] : PALETTE[i % PALETTE.length]; }
+  function dcolor(n, all) { var c = DCOL[n.toLowerCase()]; if (c) return c; return EXTRA[Math.max(0, all.indexOf(n)) % EXTRA.length]; }
+
+  // ---- tooltip (same look as the email Overview) ----
+  function tipRow(l, v) { return '<div><span>' + l + '</span>' + v + '</div>'; }
+  function T(html) { TIPS.push(html); return ' data-t="' + (TIPS.length - 1) + '"'; }
+  document.addEventListener('mousemove', function (ev) {
+    var tip = $('tip'), el = ev.target.closest ? ev.target.closest('[data-t]') : null;
+    if (!el) { tip.style.display = 'none'; return; }
+    tip.innerHTML = TIPS[+el.getAttribute('data-t')] || '';
+    tip.style.display = 'block';
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.min(ev.clientX + 14, innerWidth - w - 8) + 'px';
+    tip.style.top = Math.max(8, Math.min(ev.clientY - h - 10, innerHeight - h - 8)) + 'px';
+  });
+  function statTip(title, a) {
+    return '<b>' + esc(title) + '</b>' + tipRow('Calls', fmt(a.calls)) + tipRow('Connected', fmt(a.att) + ' (' + pct(a.att, a.calls) + ')') +
+      '<hr>' + tipRow('Interested', fmt(a.int) + ' (' + pct(a.int, a.att) + ')') + tipRow('Not interested', fmt(a.ni) + ' (' + pct(a.ni, a.att) + ')') + tipRow('Not clear', fmt(a.nc) + ' (' + pct(a.nc, a.att) + ')') +
+      '<hr>' + tipRow('Not attended', fmt(a.na) + ' (' + pct(a.na, a.calls) + ')') + tipRow('Minutes', k1(a.min));
+  }
 
   // ---- pieces ----
-  function tile(label, val, sub) { return '<div class="tile"><b>' + val + '</b><span>' + label + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>'; }
-  function tiles(a) {
-    return '<div class="tiles">' +
-      tile('Calls made', fmt(a.calls)) +
-      tile('Leads called', LEGACY ? '—' : fmt(a.leads), LEGACY ? 'not in the old report' : 'counted once per day') +
-      tile('Connected', fmt(a.att), 'call has a disposal') +
-      tile('Connectivity', pct(a.att, a.calls), 'connected ÷ calls') +
-      tile('Interested', fmt(a.int), pct(a.int, a.att) + ' of connected') +
-      tile('Not interested', fmt(a.ni), pct(a.ni, a.att) + ' of connected') +
-      tile('Not clear', fmt(a.nc), pct(a.nc, a.att) + ' of connected') +
-      tile('Not attended', fmt(a.na), pct(a.na, a.calls) + ' of calls') +
-      tile('Minutes used', k1(a.min)) +
-      tile('Avg min / connected', a.att ? k1(a.min / a.att) : '—') +
+  function kpi(l, v, s, wide) { return '<div class="kpi' + (wide ? ' wide' : '') + '"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + (s || '') + '</div></div>'; }
+  function kpis(a) {
+    return '<div class="kpis">' +
+      kpi('Calls made', fmt(a.calls), LEGACY ? '' : fmt(a.leads) + ' leads called (once per day)') +
+      kpi('Connected', fmt(a.att), 'calls that got a disposal') +
+      kpi('Connectivity', pct(a.att, a.calls), 'connected ÷ calls') +
+      kpi('Interested', fmt(a.int), 'of connected calls: ' + pct(a.int, a.att)) +
+      kpi('Not interested', fmt(a.ni), 'of connected calls: ' + pct(a.ni, a.att)) +
+      kpi('Not clear', fmt(a.nc), 'of connected calls: ' + pct(a.nc, a.att)) +
+      kpi('Not attended', fmt(a.na), 'of all calls: ' + pct(a.na, a.calls), true) +
+      kpi('Minutes used', k1(a.min), 'calls up to 30 min each', true) +
+      kpi('Avg minutes', a.att ? k1(a.min / a.att) : '—', 'per connected call', true) +
       '</div>';
   }
-  function head(first) { return '<tr><th>' + first + '</th><th>Calls</th><th>Leads</th><th>Connected</th><th>Connectivity</th><th>Interested</th><th>Interested %</th><th>Not interested</th><th>NI %</th><th>Not clear</th><th>NC %</th><th>Not attended</th><th>Minutes</th><th>Avg min</th></tr>'; }
-  function line(name, a, cls) {
-    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + esc(name) + '</td><td>' + fmt(a.calls) + '</td><td>' + (LEGACY ? '—' : fmt(a.leads)) + '</td><td>' + fmt(a.att) + '</td><td>' + pct(a.att, a.calls) + '</td><td>' + fmt(a.int) + '</td><td>' + pct(a.int, a.att) + '</td><td>' + fmt(a.ni) + '</td><td>' + pct(a.ni, a.att) + '</td><td>' + fmt(a.nc) + '</td><td>' + pct(a.nc, a.att) + '</td><td>' + fmt(a.na) + '</td><td>' + k1(a.min) + '</td><td>' + (a.att ? k1(a.min / a.att) : '—') + '</td></tr>';
-  }
-  // bars = calls per period, split into Connected (green) and Not attended (grey)
-  function trendChart(keys, by) {
+  function timeChart(keys, by) {
     var mx = Math.max.apply(null, keys.map(function (k) { return (by[k] || blank()).calls; }).concat([1]));
-    var h = '<div class="bars">' + keys.map(function (k) {
-      var a = by[k] || blank(), t = a.calls / mx * 100, c = a.calls ? a.att / a.calls * 100 : 0;
-      return '<div class="bcol" title="' + esc(plabel(k)) + ': ' + a.calls + ' calls, ' + a.att + ' connected (' + pct(a.att, a.calls) + ')"><div style="height:' + t + '%;display:flex;flex-direction:column;justify-content:flex-end"><i class="seg1" style="height:' + (100 - c) + '%;background:#cfd9ec"></i><i class="seg1" style="height:' + c + '%;background:#1a9e5c"></i></div></div>';
+    var h = '<div class="bars"><span class="ymax">' + fmt(mx) + ' calls</span>' + keys.map(function (k) {
+      var a = by[k] || blank(), tot = a.calls / mx * 100, c = a.calls ? a.att / a.calls * 100 : 0;
+      return '<div class="col"' + T(statTip(plabel(k), a)) + '><div class="stack" style="height:' + tot + '%"><i style="height:' + (100 - c) + '%;background:' + COL.na + '"></i><i style="height:' + c + '%;background:' + COL.conn + '"></i></div></div>';
     }).join('') + '</div>';
-    var step = Math.ceil(keys.length / 18);
-    h += '<div class="bx">' + keys.map(function (k, i) { return '<span>' + (i % step === 0 ? esc(plabelShort(k)) : '') + '</span>'; }).join('') + '</div>';
-    h += '<div class="legend"><span><i style="background:#1a9e5c"></i>Connected</span><span><i style="background:#cfd9ec"></i>Not attended</span></div>';
+    var n = keys.length, idx = []; for (var i = 0; i < Math.min(6, n); i++) idx.push(n === 1 ? 0 : Math.round(i * (n - 1) / (Math.min(6, n) - 1)));
+    h += '<div class="axis">' + idx.map(function (i) { return '<span>' + esc(pshort(keys[i])) + '</span>'; }).join('') + '</div>';
+    h += '<div class="legend"><span><i style="background:' + COL.conn + '"></i>Connected</span><span><i style="background:' + COL.na + '"></i>Not attended</span></div>';
     return h;
   }
-  function stackedTrend(keys, by, names) {
-    var mx = Math.max.apply(null, keys.map(function (k) { return (by[k] || blank()).calls; }).concat([1]));
-    var h = '<div class="bars">' + keys.map(function (k) {
-      var a = by[k] || blank();
-      var segs = names.map(function (n) { var v = a.disp[n] || 0; return v ? '<i class="seg1" style="height:' + (v / (a.calls || 1) * 100) + '%;background:' + colorOf(n, names) + '"></i>' : ''; }).join('');
-      return '<div class="bcol" title="' + esc(plabel(k)) + ': ' + a.calls + ' calls"><div style="height:' + (a.calls / mx * 100) + '%;display:flex;flex-direction:column-reverse">' + segs + '</div></div>';
-    }).join('') + '</div>';
-    var step = Math.ceil(keys.length / 18);
-    h += '<div class="bx">' + keys.map(function (k, i) { return '<span>' + (i % step === 0 ? esc(plabelShort(k)) : '') + '</span>'; }).join('') + '</div>';
-    h += '<div class="legend">' + names.map(function (n) { return '<span><i style="background:' + colorOf(n, names) + '"></i>' + esc(n) + '</span>'; }).join('') + '</div>';
+  function funnel(a) {
+    var steps = [['Calls', a.calls, a.calls, COL.calls], ['Connected', a.att, a.calls, COL.conn], ['Interested', a.int, a.att, COL.int]];
+    var prev = a.calls;
+    var h = steps.map(function (s, i) {
+      var w = a.calls ? s[1] / a.calls * 100 : 0;
+      var t = '<b>' + s[0] + '</b>' + tipRow('Count', fmt(s[1])) + (i ? tipRow('Of all calls', pct(s[1], a.calls)) + (i > 1 ? tipRow('Of ' + steps[i - 1][0].toLowerCase(), pct(s[1], prev)) : '') : '');
+      prev = s[1];
+      return '<div class="fun"' + T(t) + '><span>' + s[0] + '</span><div class="bg"><div class="fg" style="width:' + w + '%;background:' + s[3] + '"></div></div><div class="n">' + fmt(s[1]) + '<span>' + (i ? pct(s[1], i === 1 ? a.calls : a.att) : '100%') + '</span></div></div>';
+    }).join('');
+    var oth = Math.max(0, a.att - a.int - a.ni - a.nc);
+    h += '<div class="note">Percentages: Connected is out of calls; Interested is out of connected. Of connected calls, ' + pct(a.int, a.att) + ' were interested, ' + pct(a.ni, a.att) + ' not interested, ' + pct(a.nc, a.att) + ' not clear' + (oth ? ', ' + pct(oth, a.att) + ' other' : '') + '.</div>';
     return h;
+  }
+  function productTable(rows) {
+    var by = group(rows, function (r) { return r.p; }), names = Object.keys(by).sort(function (a, b) { return by[b].calls - by[a].calls; });
+    var tot = rows.reduce(add, blank()), mx = Math.max.apply(null, names.map(function (n) { return by[n].calls; }).concat([1]));
+    var h = '<div class="scroll"><table><tr><th>Product</th><th>Calls</th><th>Connected</th><th>Connectivity</th><th>Interested</th><th>Interested %</th><th>Not int. %</th><th>Not clear %</th><th>Minutes</th><th>Avg min</th></tr>';
+    names.forEach(function (n) {
+      var a = by[n];
+      h += '<tr><td>' + esc(n) + '<span class="share"' + T(statTip(n, a) + tipRow('Share of all calls', pct(a.calls, tot.calls))) + '><i style="width:' + (a.calls / mx * 100) + '%"></i></span></td><td>' + fmt(a.calls) + '</td><td>' + fmt(a.att) + '</td><td>' + pct(a.att, a.calls) + '</td><td>' + fmt(a.int) + '</td><td>' + pct(a.int, a.att) + '</td><td>' + pct(a.ni, a.att) + '</td><td>' + pct(a.nc, a.att) + '</td><td>' + k1(a.min) + '</td><td>' + (a.att ? k1(a.min / a.att) : '—') + '</td></tr>';
+    });
+    h += '<tr class="tot"><td>All products</td><td>' + fmt(tot.calls) + '</td><td>' + fmt(tot.att) + '</td><td>' + pct(tot.att, tot.calls) + '</td><td>' + fmt(tot.int) + '</td><td>' + pct(tot.int, tot.att) + '</td><td>' + pct(tot.ni, tot.att) + '</td><td>' + pct(tot.nc, tot.att) + '</td><td>' + k1(tot.min) + '</td><td>' + (tot.att ? k1(tot.min / tot.att) : '—') + '</td></tr></table></div>';
+    return h + '<div class="note">Hover the small bar to see a product\'s full numbers. Interested, Not interested and Not clear are out of connected calls.</div>';
+  }
+  function disposalBars(tot) {
+    var names = Object.keys(tot.disp).sort(function (a, b) { return tot.disp[b] - tot.disp[a]; });
+    var mx = Math.max.apply(null, names.map(function (n) { return tot.disp[n]; }).concat([1]));
+    return names.map(function (n) {
+      var v = tot.disp[n], isNA = n.toLowerCase() === '(not attended)';
+      var t = '<b>' + esc(n) + '</b>' + tipRow('Calls', fmt(v)) + tipRow('Of all calls', pct(v, tot.calls)) + (isNA ? '' : tipRow('Of connected', pct(v, tot.att)));
+      return '<div class="hb"' + T(t) + '><span>' + esc(n) + '</span><div class="bg"><div class="fg" style="width:' + (v / mx * 100) + '%;background:' + dcolor(n, names) + '"></div></div><div class="n">' + fmt(v) + '<span>' + pct(v, tot.calls) + '</span></div></div>';
+    }).join('') + '<div class="note">Percent shown is out of all calls. Hover a bar to also see it out of connected calls.</div>';
+  }
+  function disposalByProduct(rows, names) {
+    var pby = group(rows, function (r) { return r.p; }), pn = Object.keys(pby).sort(function (a, b) { return pby[b].calls - pby[a].calls; });
+    return '<div class="scroll"><table><tr><th>Product</th>' + names.map(function (n) { return '<th>' + esc(n) + '</th>'; }).join('') + '<th>Calls</th></tr>' +
+      pn.map(function (p) { var a = pby[p]; return '<tr><td>' + esc(p) + '</td>' + names.map(function (n) { var v = a.disp[n] || 0; return '<td>' + fmt(v) + ' <span style="color:var(--muted2)">(' + pct(v, a.calls) + ')</span></td>'; }).join('') + '<td>' + fmt(a.calls) + '</td></tr>'; }).join('') + '</table></div>';
   }
   function periodTable(keys, by) {
-    var h = '<div class="scroll"><table>' + head(state.per === 'day' ? 'Day' : state.per === 'week' ? 'Week' : 'Month');
-    keys.slice().reverse().forEach(function (k) { h += line(plabel(k), by[k] || blank()); });
-    return h + '</table></div>';
-  }
-
-  // ---- tabs ----
-  function overview(rows) {
-    var tot = rows.reduce(add, blank());
-    var keys = periodKeys(rows), by = group(rows, function (r) { return pkey(r.d); });
-    return '<div class="card"><div class="sec">Totals for the chosen dates</div>' + tiles(tot) + '</div>' +
-      '<div class="card"><div class="sec">Calls ' + (state.per === 'day' ? 'per day' : state.per === 'week' ? 'per week' : 'per month') + '</div>' + trendChart(keys, by) + '</div>' +
-      '<div class="card"><div class="sec">' + (state.per === 'day' ? 'Day' : state.per === 'week' ? 'Week' : 'Month') + '-wise numbers</div>' + periodTable(keys, by) +
-      '<div class="hint">Weeks run Monday to Sunday. Leads called is counted once per day, so a lead called on 3 days counts 3 times in weekly and monthly totals.</div></div>';
-  }
-  function productwise(rows) {
-    var by = group(rows, function (r) { return r.p; }), names = Object.keys(by).sort(function (a, b) { return by[b].calls - by[a].calls; });
-    var tot = rows.reduce(add, blank());
-    if (!names.length) return '<div class="card"><div class="empty">No calls in these dates.</div></div>';
-    var mx = Math.max.apply(null, names.map(function (n) { return by[n].calls; }));
-    var bars = names.map(function (n) {
-      var a = by[n], w = a.calls / mx * 100;
-      return '<div class="hb"><b>' + esc(n) + '</b><div class="hbar" style="width:' + w + '%" title="' + a.calls + ' calls"><i style="width:' + (a.calls ? a.int / a.calls * 100 : 0) + '%;background:#1a9e5c"></i><i style="width:' + (a.calls ? (a.att - a.int) / a.calls * 100 : 0) + '%;background:#255CC1"></i><i style="flex:1;background:#cfd9ec"></i></div><span>' + fmt(a.calls) + ' calls</span></div>';
-    }).join('') + '<div class="legend"><span><i style="background:#1a9e5c"></i>Interested</span><span><i style="background:#255CC1"></i>Other connected</span><span><i style="background:#cfd9ec"></i>Not attended</span></div>';
-    var table = '<div class="scroll"><table>' + head('Product') + names.map(function (n) { return line(n, by[n]); }).join('') + line('All products', tot, 'tot') + '</table></div>';
-    var pk = periodKeys(rows), pb = group(rows, function (r) { return pkey(r.d) + '|' + r.p; });
-    var pt = '<div class="scroll"><table><tr><th>' + (state.per === 'day' ? 'Day' : state.per === 'week' ? 'Week' : 'Month') + '</th>' + names.map(function (n) { return '<th>' + esc(n) + ' calls</th><th>' + esc(n) + ' conn %</th><th>' + esc(n) + ' int %</th>'; }).join('') + '</tr>' +
-      pk.slice().reverse().map(function (k) { return '<tr><td>' + esc(plabel(k)) + '</td>' + names.map(function (n) { var a = pb[k + '|' + n] || blank(); return '<td>' + fmt(a.calls) + '</td><td>' + pct(a.att, a.calls) + '</td><td>' + pct(a.int, a.att) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>';
-    return '<div class="card"><div class="sec">Calls by product</div>' + bars + '</div>' +
-      '<div class="card"><div class="sec">Product-wise numbers</div>' + table + '<div class="hint">Interested %, Not interested % and Not clear % are out of connected calls. Connectivity is connected ÷ calls.</div></div>' +
-      '<div class="card"><div class="sec">Product by ' + (state.per === 'day' ? 'day' : state.per === 'week' ? 'week' : 'month') + '</div>' + pt + '</div>';
-  }
-  function disposalwise(rows) {
-    var tot = rows.reduce(add, blank());
-    var names = Object.keys(tot.disp).sort(function (a, b) { return tot.disp[b] - tot.disp[a]; });
-    if (!names.length) return '<div class="card"><div class="empty">No calls in these dates.</div></div>';
-    var dt = '<div class="scroll"><table><tr><th>Disposal</th><th>Calls</th><th>% of all calls</th><th>% of connected</th></tr>' +
-      names.map(function (n) { var v = tot.disp[n]; return '<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:' + colorOf(n, names) + '"></i>' + esc(n) + '</td><td>' + fmt(v) + '</td><td>' + pct(v, tot.calls) + '</td><td>' + (n === '(Not attended)' ? '—' : pct(v, tot.att)) + '</td></tr>'; }).join('') +
-      '<tr class="tot"><td>All calls</td><td>' + fmt(tot.calls) + '</td><td>100%</td><td>' + (tot.att ? '100%' : '—') + '</td></tr></table></div>';
-    var pby = group(rows, function (r) { return r.p; }), pn = Object.keys(pby).sort(function (a, b) { return pby[b].calls - pby[a].calls; });
-    var mx = Math.max.apply(null, pn.map(function (n) { return pby[n].calls; }));
-    var stack = pn.map(function (p) {
-      var a = pby[p];
-      return '<div class="hb"><b>' + esc(p) + '</b><div class="hbar" style="width:' + (a.calls / mx * 100) + '%">' + names.map(function (n) { var v = a.disp[n] || 0; return v ? '<i title="' + esc(n) + ': ' + v + ' (' + pct(v, a.calls) + ')" style="width:' + (v / a.calls * 100) + '%;background:' + colorOf(n, names) + '"></i>' : ''; }).join('') + '</div><span>' + fmt(a.calls) + ' calls</span></div>';
-    }).join('') + '<div class="legend">' + names.map(function (n) { return '<span><i style="background:' + colorOf(n, names) + '"></i>' + esc(n) + '</span>'; }).join('') + '</div>';
-    var pm = group(rows, function (r) { return r.p + '|' + r.s; });
-    var matrix = '<div class="scroll"><table><tr><th>Product</th>' + names.map(function (n) { return '<th>' + esc(n) + '</th>'; }).join('') + '</tr>' +
-      pn.map(function (p) { var a = pby[p]; return '<tr><td>' + esc(p) + '</td>' + names.map(function (n) { var v = (a.disp[n] || 0); return '<td>' + fmt(v) + ' <span style="color:#8aa4cc">(' + pct(v, a.calls) + ')</span></td>'; }).join('') + '</tr>'; }).join('') + '</table></div>';
-    var keys = periodKeys(rows), by = group(rows, function (r) { return pkey(r.d); });
-    var trendRows = '<div class="scroll"><table><tr><th>' + (state.per === 'day' ? 'Day' : state.per === 'week' ? 'Week' : 'Month') + '</th><th>Calls</th>' + names.map(function (n) { return '<th>' + esc(n) + ' %</th>'; }).join('') + '</tr>' +
-      keys.slice().reverse().map(function (k) { var a = by[k] || blank(); return '<tr><td>' + esc(plabel(k)) + '</td><td>' + fmt(a.calls) + '</td>' + names.map(function (n) { return '<td>' + pct(a.disp[n] || 0, a.calls) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>';
-    return '<div class="two"><div class="card"><div class="sec">Disposals</div>' + dt + '</div><div class="card"><div class="sec">Split by product</div>' + stack + '</div></div>' +
-      '<div class="card"><div class="sec">Disposal mix ' + (state.per === 'day' ? 'per day' : state.per === 'week' ? 'per week' : 'per month') + '</div>' + stackedTrend(keys, by, names) + '</div>' +
-      '<div class="card"><div class="sec">Product x disposal</div>' + matrix + '</div>' +
-      '<div class="card"><div class="sec">Disposal % ' + (state.per === 'day' ? 'by day' : state.per === 'week' ? 'by week' : 'by month') + '</div>' + trendRows + '<div class="hint">% here is out of all calls in that period.</div></div>';
+    var h = '<div class="scroll tall"><table><tr><th>' + PNAME().replace(/^./, function (c) { return c.toUpperCase(); }) + '</th><th>Calls</th><th>Connected</th><th>Connectivity</th><th>Interested</th><th>Interested %</th><th>Not interested</th><th>Not int. %</th><th>Not clear</th><th>Not clear %</th><th>Not attended</th><th>Minutes</th></tr>';
+    keys.slice().reverse().forEach(function (k) {
+      var a = by[k] || blank();
+      h += '<tr><td>' + esc(plabel(k)) + '</td><td>' + fmt(a.calls) + '</td><td>' + fmt(a.att) + '</td><td>' + pct(a.att, a.calls) + '</td><td>' + fmt(a.int) + '</td><td>' + pct(a.int, a.att) + '</td><td>' + fmt(a.ni) + '</td><td>' + pct(a.ni, a.att) + '</td><td>' + fmt(a.nc) + '</td><td>' + pct(a.nc, a.att) + '</td><td>' + fmt(a.na) + '</td><td>' + k1(a.min) + '</td></tr>';
+    });
+    return h + '</table></div><div class="note">Weeks run Monday to Sunday.</div>';
   }
 
   function render() {
+    TIPS = []; $('tip').style.display = 'none';
     if (!ROWS.length) { $('body').innerHTML = ''; return; }
     var rows = filtered();
     if (!rows.length) { $('body').innerHTML = '<div class="card"><div class="empty">No calls in these dates.</div></div>'; return; }
-    $('body').innerHTML = state.tab === 'ov' ? overview(rows) : state.tab === 'pr' ? productwise(rows) : disposalwise(rows);
+    var tot = rows.reduce(add, blank()), keys = periodKeys(rows), by = group(rows, function (r) { return pkey(r.d); });
+    var names = Object.keys(tot.disp).sort(function (a, b) { return tot.disp[b] - tot.disp[a]; });
+    $('body').innerHTML = kpis(tot) +
+      '<div class="two"><div class="card"><div class="ct">Calls per ' + PNAME() + ' <small>Hover a bar for the numbers</small></div>' + timeChart(keys, by) + '</div>' +
+      '<div class="card"><div class="ct">Call funnel <small>hover a row</small></div>' + funnel(tot) + '</div></div>' +
+      '<div class="card"><div class="ct">Products <small>calls and outcomes by product</small></div>' + productTable(rows) + '</div>' +
+      '<div class="card"><div class="ct">Disposals <small>what the leads said</small></div>' + disposalBars(tot) + '</div>' +
+      '<div class="card"><div class="ct">Disposals by product <small>calls (% of that product)</small></div>' + disposalByProduct(rows, names) + '</div>' +
+      '<div class="card"><div class="ct">' + PNAME().replace(/^./, function (c) { return c.toUpperCase(); }) + '-wise numbers <small>exact figures behind the chart</small></div>' + periodTable(keys, by) + '</div>';
   }
 
+  // ---- controls ----
   function apply() {
-    A = { f: $('from').value, t: $('to').value, p: $('prod').value };
-    if (A.f && A.t && A.f > A.t) { $('msg').innerHTML = '<div class="card"><div class="err">"From" is after "To". Please fix the dates.</div></div>'; return; }
+    A = { f: $('f-from').value, t: $('f-to').value, p: $('prod').value };
+    if (A.f && A.t && A.f > A.t) { $('msg').innerHTML = '<div class="err">"From" is after "To". Please fix the dates.</div>'; return; }
     $('msg').innerHTML = '';
     state.per = pendPer;
     render();
   }
-  function stamp() {
-    $('asof').textContent = loadedAt ? 'Updated at ' + loadedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST' : '';
-  }
+  function stamp() { $('asof').textContent = loadedAt ? 'Updated at ' + loadedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST' : ''; }
   function load(fresh) {
     $('apply').disabled = true; $('refresh').disabled = true;
     $('asof').textContent = 'Loading…';
-    if (!ROWS.length) $('msg').innerHTML = '<div class="hint">Loading…</div>';
     return fetch('/api/aicalls/summary' + (fresh ? '?fresh=1' : ''), { credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
-      if (!x.ok || x.j.error) { $('msg').innerHTML = '<div class="card"><div class="err">' + esc(x.j.message || x.j.error || 'Could not load') + '</div></div>'; $('asof').textContent = ''; return; }
+      if (!x.ok || x.j.error) { $('msg').innerHTML = '<div class="err">' + esc(x.j.message || x.j.error || 'Could not load') + '</div>'; $('asof').textContent = ''; return; }
       $('msg').innerHTML = '';
       ROWS = x.j.rows || []; LEGACY = !!x.j.legacy;
       var keep = $('prod').value, ps = {}; ROWS.forEach(function (r) { ps[r.p] = 1; });
       $('prod').innerHTML = '<option value="">All products</option>' + Object.keys(ps).sort().map(function (p) { return '<option value="' + esc(p) + '">' + esc(p) + '</option>'; }).join('');
       $('prod').value = ps[keep] ? keep : '';
       loadedAt = new Date(x.j.as_of); stamp();
-      $('note').innerHTML = !LEGACY ? '' : '<div class="hint" style="margin:0 0 12px">Showing the old December report: Leads called is not available, and calls are grouped as Interested, Not interested, Not clear, Not attended and Other. Minutes are shared across disposals in proportion to calls.</div>';
+      $('note').innerHTML = !LEGACY ? '' : '<div class="notice">Showing the old December report: Leads called is not available, and calls are grouped as Interested, Not interested, Not clear, Not attended and Other. Minutes are shared across disposals in proportion to calls.</div>';
       if (!ROWS.length) $('msg').innerHTML = '<div class="card"><div class="empty">The card returned no calls.</div></div>';
       render();
-    }).catch(function (e) { $('msg').innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>'; $('asof').textContent = ''; })
+    }).catch(function (e) { $('msg').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; $('asof').textContent = ''; })
       .then(function () { $('apply').disabled = false; $('refresh').disabled = false; });
   }
   function init() {
-    var t = todayIST(); $('to').value = t; $('from').value = addDays(t, -29);
-    A = { f: $('from').value, t: $('to').value, p: '' };
+    var t = todayIST(); $('f-to').value = t; $('f-from').value = addDays(t, -29);
+    if (window.TTDatePicker) TTDatePicker.range($('f-from'), $('f-to'), { emptyLabel: 'All time' });
+    A = { f: $('f-from').value, t: $('f-to').value, p: '' };
     $('apply').addEventListener('click', apply);
     $('refresh').addEventListener('click', function () { load(true); });
     Array.prototype.forEach.call($('per').children, function (b) { b.addEventListener('click', function () { pendPer = b.getAttribute('data-p'); Array.prototype.forEach.call($('per').children, function (x) { x.classList.toggle('on', x === b); }); }); });
-    Array.prototype.forEach.call($('tabs').children, function (b) { b.addEventListener('click', function () { state.tab = b.getAttribute('data-t'); Array.prototype.forEach.call($('tabs').children, function (x) { x.classList.toggle('on', x === b); }); render(); }); });
     load(false);
   }
   init();
