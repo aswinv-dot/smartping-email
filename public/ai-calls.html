@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>AI Call Tracker — TerraTern</title>
+<link rel="icon" type="image/png" href="https://terratern.com/images/favicon.png"/>
+<link rel="stylesheet" href="/shell.css"/>
+<script src="/shell.js" defer></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#00215C;--blue:#255CC1;--bg:#f4f7fc;--surface:#fff;--border:#dde6f5;--text:#00215C;--muted:#5a7ab5;--muted2:#8aa4cc;--green:#1a9e5c;--red:#e03e3e;--amber:#d98a00;--font:'Inter',system-ui,sans-serif;--radius:8px;--shadow:0 1px 4px rgba(0,33,92,.08)}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;padding-bottom:80px}
+.wrap{max-width:1250px;margin:0 auto;padding:24px 32px}
+h1{font-size:20px;margin-bottom:4px}
+.lead{font-size:12px;color:var(--muted);margin-bottom:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 22px;margin-bottom:18px}
+.sec{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;font-weight:600}
+.row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+label{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;display:block;margin-bottom:5px}
+input,select{border:1.5px solid var(--border);border-radius:6px;padding:8px 10px;font-family:var(--font);font-size:13px;color:var(--text);background:#fff;outline:none}
+input:focus,select:focus{border-color:var(--blue)}
+.seg{display:inline-flex;border:1.5px solid var(--border);border-radius:6px;overflow:hidden}
+.seg button{background:#fff;border:none;padding:8px 16px;font-family:var(--font);font-size:12px;font-weight:600;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--blue);color:#fff}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--border);margin-bottom:18px}
+.tabs button{background:none;border:none;padding:10px 18px;font-family:var(--font);font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs button.on{color:var(--navy);border-bottom-color:var(--blue)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{background:#f0f5ff;border:1px solid var(--border);border-radius:6px;padding:12px;text-align:center}
+.tile b{display:block;font-size:22px;font-weight:800}
+.tile span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:600}
+.tile small{display:block;font-size:10px;color:var(--muted2);margin-top:2px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:right;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);padding:8px;border-bottom:2px solid var(--border);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:8px;border-bottom:1px solid #f0f4fb;text-align:right;white-space:nowrap}
+tr.tot td{font-weight:700;background:#f7faff}
+.scroll{overflow-x:auto;max-height:520px;overflow-y:auto}
+.hint{font-size:11px;color:var(--muted2);margin-top:8px}
+.err{color:var(--red);font-size:13px;font-weight:600}
+.empty{color:var(--muted2);font-size:13px;padding:24px;text-align:center}
+.bars{display:flex;align-items:flex-end;gap:3px;height:190px;border-bottom:1px solid var(--border);padding-top:8px}
+.bcol{flex:1;min-width:6px;display:flex;flex-direction:column;justify-content:flex-end;height:100%;position:relative}
+.bcol .seg1{width:100%;display:block}
+.bx{display:flex;gap:3px;margin-top:4px;font-size:9px;color:var(--muted2)}
+.bx span{flex:1;min-width:6px;text-align:center;overflow:hidden;white-space:nowrap}
+.hb{display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;margin-bottom:8px;font-size:12px}
+.hbar{display:flex;height:22px;background:#eef3fc;border-radius:4px;overflow:hidden}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:10px 0 4px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:900px){.two{grid-template-columns:1fr}.wrap{padding:16px}.hb{grid-template-columns:100px 1fr 70px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AI Call Tracker</h1>
+  <div class="lead">AI calls to leads: how many were made, how many were picked up, and what the leads said. All dates are IST. Data covers the last 120 days.</div>
+
+  <div class="card">
+    <div class="row">
+      <div><label>From</label><input type="date" id="from"/></div>
+      <div><label>To</label><input type="date" id="to"/></div>
+      <div><label>Product</label><select id="prod"><option value="">All products</option></select></div>
+      <div><label>View</label>
+        <div class="seg" id="per"><button data-p="day" class="on">Daily</button><button data-p="week">Weekly</button><button data-p="month">Monthly</button></div>
+      </div>
+      <div id="asof" class="hint" style="margin:0 0 8px auto"></div>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button data-t="ov" class="on">Overview</button>
+    <button data-t="pr">Product-wise</button>
+    <button data-t="di">Disposal-wise</button>
+  </div>
+
+  <div id="msg"></div>
+  <div id="body"></div>
+</div>
+<script>
+(function () {
+  var ROWS = [], state = { tab: 'ov', per: 'day' };
+  var PALETTE = ['#255CC1', '#1a9e5c', '#e03e3e', '#d98a00', '#7a4cc2', '#12a4b8', '#8aa4cc', '#c2528a', '#5d6d7e'];
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var fmt = function (n) { return Math.round(n).toLocaleString('en-IN'); };
+  var pct = function (a, b) { return b > 0 ? (a / b * 100).toFixed(1) + '%' : '—'; };
+  var k1 = function (n) { return (Math.round(n * 10) / 10).toLocaleString('en-IN'); };
+
+  // ---- dates (plain strings, no timezone surprises) ----
+  function ymd(d) { return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
+  function parse(s) { var p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
+  function addDays(s, n) { var d = parse(s); d.setUTCDate(d.getUTCDate() + n); return ymd(d); }
+  function todayIST() { return ymd(new Date(Date.now() + 330 * 60000)); }
+  function monday(s) { var d = parse(s), w = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - w); return ymd(d); }
+  function pkey(s) { return state.per === 'day' ? s : state.per === 'week' ? monday(s) : s.slice(0, 7); }
+  function plabel(k) {
+    var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (state.per === 'month') return M[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4);
+    var d = parse(k); var t = d.getUTCDate() + ' ' + M[d.getUTCMonth()];
+    return state.per === 'week' ? 'Week of ' + t : t;
+  }
+  function plabelShort(k) { return state.per === 'month' ? plabel(k).slice(0, 3) : parse(k).getUTCDate() + '/' + (parse(k).getUTCMonth() + 1); }
+
+  // ---- numbers ----
+  function blank() { return { calls: 0, leads: 0, min: 0, att: 0, int: 0, ni: 0, nc: 0, na: 0, disp: {} }; }
+  function add(a, r) {
+    var s = r.s.toLowerCase();
+    a.calls += r.c; a.leads += r.l; a.min += r.m;
+    if (s === '(not attended)') a.na += r.c; else a.att += r.c;
+    if (s === 'interested') a.int += r.c;
+    else if (s === 'not interested') a.ni += r.c;
+    else if (s === 'not clear') a.nc += r.c;
+    a.disp[r.s] = (a.disp[r.s] || 0) + r.c;
+    return a;
+  }
+  function filtered() {
+    var f = $('from').value, t = $('to').value, p = $('prod').value;
+    return ROWS.filter(function (r) { return (!f || r.d >= f) && (!t || r.d <= t) && (!p || r.p === p); });
+  }
+  function group(rows, keyFn) {
+    var m = {}; rows.forEach(function (r) { var k = keyFn(r); m[k] = add(m[k] || blank(), r); }); return m;
+  }
+  // every period between from and to shows up, even with 0 calls
+  function periodKeys(rows) {
+    var f = $('from').value || (rows[0] && rows[0].d), t = $('to').value || todayIST();
+    if (!f) return [];
+    var keys = [], seen = {}, d = f, guard = 0;
+    while (d <= t && guard++ < 400) { var k = pkey(d); if (!seen[k]) { seen[k] = 1; keys.push(k); } d = addDays(d, 1); }
+    return keys;
+  }
+  function colorOf(name, all) { var i = all.indexOf(name); return i < 0 ? PALETTE[PALETTE.length - 1] : PALETTE[i % PALETTE.length]; }
+
+  // ---- pieces ----
+  function tile(label, val, sub) { return '<div class="tile"><b>' + val + '</b><span>' + label + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>'; }
+  function tiles(a) {
+    return '<div class="tiles">' +
+      tile('Calls made', fmt(a.calls)) +
+      tile('Leads called', fmt(a.leads), 'counted once per day') +
+      tile('Connected', fmt(a.att), 'call has a disposal') +
+      tile('Connectivity', pct(a.att, a.calls), 'connected ÷ calls') +
+      tile('Interested', fmt(a.int), pct(a.int, a.att) + ' of connected') +
+      tile('Not interested', fmt(a.ni), pct(a.ni, a.att) + ' of connected') +
+      tile('Not clear', fmt(a.nc), pct(a.nc, a.att) + ' of connected') +
+      tile('Not attended', fmt(a.na), pct(a.na, a.calls) + ' of calls') +
+      tile('Minutes used', k1(a.min)) +
+      tile('Avg min / connected', a.att ? k1(a.min / a.att) : '—') +
+      '</div>';
+  }
+  function head(first) { return '<tr><th>' + first + '</th><th>Calls</th><th>Leads</th><th>Connected</th><th>Connectivity</th><th>Interested</th><th>Interested %</th><th>Not interested</th><th>NI %</th><th>Not clear</th><th>NC %</th><th>Not attended</th><th>Minutes</th><th>Avg min</th></tr>'; }
+  function line(name, a, cls) {
+    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + esc(name) + '</td><td>' + fmt(a.calls) + '</td><td>' + fmt(a.leads) + '</td><td>' + fmt(a.att) + '</td><td>' + pct(a.att, a.calls) + '</td><td>' + fmt(a.int) + '</td><td>' + pct(a.int, a.att) + '</td><td>' + fmt(a.ni) + '</td><td>' + pct(a.ni, a.att) + '</td><td>' + fmt(a.nc) + '</td><td>' + pct(a.nc, a.att) + '</td><td>' + fmt(a.na) + '</td><td>' + k1(a.min) + '</td><td>' + (a.att ? k1(a.min / a.att) : '—') + '</td></tr>';
+  }
+  // bars = calls per period, split into Connected (green) and Not attended (grey)
+  function trendChart(keys, by) {
+    var mx = Math.max.apply(null, keys.map(function (k) { return (by[k] || blank()).calls; }).concat([1]));
+    var h = '<div class="bars">' + keys.map(function (k) {
+      var a = by[k] || blank(), t = a.calls / mx * 100, c = a.calls ? a.att / a.calls * 100 : 0;
+      return '<div class="bcol" title="' + esc(plabel(k)) + ': ' + a.calls + ' calls, ' + a.att + ' connected (' + pct(a.att, a.calls) + ')"><div style="height:' + t + '%;display:flex;flex-direction:column;justify-content:flex-end"><i class="seg1" style="height:' + (100 - c) + '%;background:#cfd9ec"></i><i class="seg1" style="height:' + c + '%;background:#1a9e5c"></i></div></div>';
+    }).join('') + '</div>';
+    var step = Math.ceil(keys.length / 18);
+    h += '<div class="bx">' + keys.map(function (k, i) { return '<span>' + (i % step === 0 ? esc(plabelShort(k)) : '') + '</span>'; }).join('') + '</div>';
+    h += '<div class="legend"><span><i style="background:#1a9e5c"></i>Connected</span><span><i style="background:#cfd9ec"></i>Not attended</span></div>';
+    return h;
+  }
+  function stackedTrend(keys, by, names) {
+    var mx = Math.max.apply(null, keys.map(function (k) { return (by[k] || blank()).calls; }).concat([1]));
+    var h = '<div class="bars">' + keys.map(function (k) {
+      var a = by[k] || blank();
+      var segs = names.map(function (n) { var v = a.disp[n] || 0; return v ? '<i class="seg1" style="height:' + (v / (a.calls || 1) * 100) + '%;background:' + colorOf(n, names) + '"></i>' : ''; }).join('');
+      return '<div class="bcol" title="' + esc(plabel(k)) + ': ' + a.calls + ' calls"><div style="height:' + (a.calls / mx * 100) + '%;display:flex;flex-direction:column-reverse">' + segs + '</div></div>';
+    }).join('') + '</div>';
+    var step = Math.ceil(keys.length / 18);
+    h += '<div class="bx">' + keys.map(function (k, i) { return '<span>' + (i % step === 0 ? esc(plabelShort(k)) : '') + '</span>'; }).join('') + '</div>';
+    h += '<div class="legend">' + names.map(function (n) { return '<span><i style="background:' + colorOf(n, names) + '"></i>' + esc(n) + '</span>'; }).join('') + '</div>';
+    return h;
+  }
+  function periodTable(keys, by) {
+    var h = '<div class="scroll"><table>' + head(state.per === 'day' ? 'Day' : state.per === 'week' ? 'Week' : 'Month');
+    keys.slice().reverse().forEach(function (k) { h += line(plabel(k), by[k] || blank()); });
+    return h + '</table></div>';
+  }
+
+  // ---- tabs ----
+  function overview(rows) {
+    var tot = rows.reduce(add, blank());
+    var keys = periodKeys(rows), by = group(rows, function (r) { return pkey(r.d); });
+    return '<div class="card"><div class="sec">Totals for the chosen dates</div>' + tiles(tot) + '</div>' +
+      '<div class="card"><div class="sec">Calls ' + (state.per === 'day' ? 'per day' : state.per === 'week' ? 'per week' : 'per month') + '</div>' + trendChart(keys, by) + '</div>' +
+      '<div class="card"><div class="sec">' + (state.per === 'day' ? 'Day' : state.per === 'week' ? 'Week' : 'Month') + '-wise numbers</div>' + periodTable(keys, by) +
+      '<div class="hint">Weeks run Monday to Sunday. Leads called is counted once per day, so a lead called on 3 days counts 3 times in weekly and monthly totals.</div></div>';
+  }
+  function productwise(rows) {
+    var by = group(rows, function (r) { return r.p; }), names = Object.keys(by).sort(function (a, b) { return by[b].calls - by[a].calls; });
+    var tot = rows.reduce(add, blank());
+    if (!names.length) return '<div class="card"><div class="empty">No calls in these dates.</div></div>';
+    var mx = Math.max.apply(null, names.map(function (n) { return by[n].calls; }));
+    var bars = names.map(function (n) {
+      var a = by[n], w = a.calls / mx * 100;
+      return '<div class="hb"><b>' + esc(n) + '</b><div class="hbar" style="width:' + w + '%" title="' + a.calls + ' calls"><i style="width:' + (a.calls ? a.int / a.calls * 100 : 0) + '%;background:#1a9e5c"></i><i style="width:' + (a.calls ? (a.att - a.int) / a.calls * 100 : 0) + '%;background:#255CC1"></i><i style="flex:1;background:#cfd9ec"></i></div><span>' + fmt(a.calls) + ' calls</span></div>';
+    }).join('') + '<div class="legend"><span><i style="background:#1a9e5c"></i>Interested</span><span><i style="background:#255CC1"></i>Other connected</span><span><i style="background:#cfd9ec"></i>Not attended</span></div>';
+    var table = '<div class="scroll"><table>' + head('Product') + names.map(function (n) { return line(n, by[n]); }).join('') + line('All products', tot, 'tot') + '</table></div>';
+    var pk = periodKeys(rows), pb = group(rows, function (r) { return pkey(r.d) + '|' + r.p; });
+    var pt = '<div class="scroll"><table><tr><th>' + (state.per === 'day' ? 'Day' : state.per === 'week' ? 'Week' : 'Month') + '</th>' + names.map(function (n) { return '<th>' + esc(n) + ' calls</th><th>' + esc(n) + ' conn %</th><th>' + esc(n) + ' int %</th>'; }).join('') + '</tr>' +
+      pk.slice().reverse().map(function (k) { return '<tr><td>' + esc(plabel(k)) + '</td>' + names.map(function (n) { var a = pb[k + '|' + n] || blank(); return '<td>' + fmt(a.calls) + '</td><td>' + pct(a.att, a.calls) + '</td><td>' + pct(a.int, a.att) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>';
+    return '<div class="card"><div class="sec">Calls by product</div>' + bars + '</div>' +
+      '<div class="card"><div class="sec">Product-wise numbers</div>' + table + '<div class="hint">Interested %, Not interested % and Not clear % are out of connected calls. Connectivity is connected ÷ calls.</div></div>' +
+      '<div class="card"><div class="sec">Product by ' + (state.per === 'day' ? 'day' : state.per === 'week' ? 'week' : 'month') + '</div>' + pt + '</div>';
+  }
+  function disposalwise(rows) {
+    var tot = rows.reduce(add, blank());
+    var names = Object.keys(tot.disp).sort(function (a, b) { return tot.disp[b] - tot.disp[a]; });
+    if (!names.length) return '<div class="card"><div class="empty">No calls in these dates.</div></div>';
+    var dt = '<div class="scroll"><table><tr><th>Disposal</th><th>Calls</th><th>% of all calls</th><th>% of connected</th></tr>' +
+      names.map(function (n) { var v = tot.disp[n]; return '<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:' + colorOf(n, names) + '"></i>' + esc(n) + '</td><td>' + fmt(v) + '</td><td>' + pct(v, tot.calls) + '</td><td>' + (n === '(Not attended)' ? '—' : pct(v, tot.att)) + '</td></tr>'; }).join('') +
+      '<tr class="tot"><td>All calls</td><td>' + fmt(tot.calls) + '</td><td>100%</td><td>' + (tot.att ? '100%' : '—') + '</td></tr></table></div>';
+    var pby = group(rows, function (r) { return r.p; }), pn = Object.keys(pby).sort(function (a, b) { return pby[b].calls - pby[a].calls; });
+    var mx = Math.max.apply(null, pn.map(function (n) { return pby[n].calls; }));
+    var stack = pn.map(function (p) {
+      var a = pby[p];
+      return '<div class="hb"><b>' + esc(p) + '</b><div class="hbar" style="width:' + (a.calls / mx * 100) + '%">' + names.map(function (n) { var v = a.disp[n] || 0; return v ? '<i title="' + esc(n) + ': ' + v + ' (' + pct(v, a.calls) + ')" style="width:' + (v / a.calls * 100) + '%;background:' + colorOf(n, names) + '"></i>' : ''; }).join('') + '</div><span>' + fmt(a.calls) + ' calls</span></div>';
+    }).join('') + '<div class="legend">' + names.map(function (n) { return '<span><i style="background:' + colorOf(n, names) + '"></i>' + esc(n) + '</span>'; }).join('') + '</div>';
+    var pm = group(rows, function (r) { return r.p + '|' + r.s; });
+    var matrix = '<div class="scroll"><table><tr><th>Product</th>' + names.map(function (n) { return '<th>' + esc(n) + '</th>'; }).join('') + '</tr>' +
+      pn.map(function (p) { var a = pby[p]; return '<tr><td>' + esc(p) + '</td>' + names.map(function (n) { var v = (a.disp[n] || 0); return '<td>' + fmt(v) + ' <span style="color:#8aa4cc">(' + pct(v, a.calls) + ')</span></td>'; }).join('') + '</tr>'; }).join('') + '</table></div>';
+    var keys = periodKeys(rows), by = group(rows, function (r) { return pkey(r.d); });
+    var trendRows = '<div class="scroll"><table><tr><th>' + (state.per === 'day' ? 'Day' : state.per === 'week' ? 'Week' : 'Month') + '</th><th>Calls</th>' + names.map(function (n) { return '<th>' + esc(n) + ' %</th>'; }).join('') + '</tr>' +
+      keys.slice().reverse().map(function (k) { var a = by[k] || blank(); return '<tr><td>' + esc(plabel(k)) + '</td><td>' + fmt(a.calls) + '</td>' + names.map(function (n) { return '<td>' + pct(a.disp[n] || 0, a.calls) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>';
+    return '<div class="two"><div class="card"><div class="sec">Disposals</div>' + dt + '</div><div class="card"><div class="sec">Split by product</div>' + stack + '</div></div>' +
+      '<div class="card"><div class="sec">Disposal mix ' + (state.per === 'day' ? 'per day' : state.per === 'week' ? 'per week' : 'per month') + '</div>' + stackedTrend(keys, by, names) + '</div>' +
+      '<div class="card"><div class="sec">Product x disposal</div>' + matrix + '</div>' +
+      '<div class="card"><div class="sec">Disposal % ' + (state.per === 'day' ? 'by day' : state.per === 'week' ? 'by week' : 'by month') + '</div>' + trendRows + '<div class="hint">% here is out of all calls in that period.</div></div>';
+  }
+
+  function render() {
+    if (!ROWS.length) { $('body').innerHTML = ''; return; }
+    var rows = filtered();
+    if (!rows.length) { $('body').innerHTML = '<div class="card"><div class="empty">No calls in these dates.</div></div>'; return; }
+    $('body').innerHTML = state.tab === 'ov' ? overview(rows) : state.tab === 'pr' ? productwise(rows) : disposalwise(rows);
+  }
+
+  function init() {
+    var t = todayIST(); $('to').value = t; $('from').value = addDays(t, -29);
+    ['from', 'to', 'prod'].forEach(function (id) { $(id).addEventListener('change', render); });
+    Array.prototype.forEach.call($('per').children, function (b) { b.addEventListener('click', function () { state.per = b.getAttribute('data-p'); Array.prototype.forEach.call($('per').children, function (x) { x.classList.toggle('on', x === b); }); render(); }); });
+    Array.prototype.forEach.call($('tabs').children, function (b) { b.addEventListener('click', function () { state.tab = b.getAttribute('data-t'); Array.prototype.forEach.call($('tabs').children, function (x) { x.classList.toggle('on', x === b); }); render(); }); });
+    $('msg').innerHTML = '<div class="hint">Loading…</div>';
+    fetch('/api/aicalls/summary', { credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
+      if (!x.ok || x.j.error) { $('msg').innerHTML = '<div class="card"><div class="err">' + esc(x.j.message || x.j.error || 'Could not load') + '</div></div>'; return; }
+      $('msg').innerHTML = '';
+      ROWS = x.j.rows || [];
+      var ps = {}; ROWS.forEach(function (r) { ps[r.p] = 1; });
+      Object.keys(ps).sort().forEach(function (p) { var o = document.createElement('option'); o.value = p; o.textContent = p; $('prod').appendChild(o); });
+      $('asof').textContent = ROWS.length ? 'Data as of ' + new Date(x.j.as_of).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST' : '';
+      if (!ROWS.length) $('msg').innerHTML = '<div class="card"><div class="empty">The card returned no calls.</div></div>';
+      render();
+    }).catch(function (e) { $('msg').innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>'; });
+  }
+  init();
+})();
+</script>
+</body>
+</html>

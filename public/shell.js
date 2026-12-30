@@ -30,6 +30,13 @@
       ],
     },
     {
+      id: 'aicalls',
+      name: 'AI Calls',
+      links: [
+        { label: 'AI Call Tracker', href: '/ai-calls.html', icon: '📞' },
+      ],
+    },
+    {
       id: 'capi',
       name: 'Meta Ads x CAPI',
       links: [

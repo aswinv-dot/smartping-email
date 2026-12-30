@@ -16,6 +16,9 @@
     "pages/api/whatsapp/drip/journey.js": {
       "maxDuration": 60
     },
+    "pages/api/aicalls/summary.js": {
+      "maxDuration": 60
+    },
     "pages/api/whatsapp/drip/run.js": {
       "maxDuration": 300
     }
