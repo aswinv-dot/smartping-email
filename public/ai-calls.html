@@ -23,6 +23,10 @@ input:focus,select:focus{border-color:var(--blue)}
 .seg{display:inline-flex;border:1.5px solid var(--border);border-radius:6px;overflow:hidden}
 .seg button{background:#fff;border:none;padding:8px 16px;font-family:var(--font);font-size:12px;font-weight:600;color:var(--muted);cursor:pointer}
 .seg button.on{background:var(--blue);color:#fff}
+button.btn{background:var(--blue);color:#fff;border:none;padding:10px 22px;cursor:pointer;font-family:var(--font);font-size:13px;font-weight:600;border-radius:6px}
+button.btn:hover{background:var(--navy)}
+button.ghost{background:transparent;color:var(--blue);border:1.5px solid var(--blue);padding:9px 14px;cursor:pointer;font-family:var(--font);font-size:12px;font-weight:600;border-radius:6px}
+button:disabled{opacity:.6;cursor:wait}
 .tabs{display:flex;gap:4px;border-bottom:2px solid var(--border);margin-bottom:18px}
 .tabs button{background:none;border:none;padding:10px 18px;font-family:var(--font);font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
 .tabs button.on{color:var(--navy);border-bottom-color:var(--blue)}
@@ -66,6 +70,8 @@ tr.tot td{font-weight:700;background:#f7faff}
       <div><label>View</label>
         <div class="seg" id="per"><button data-p="day" class="on">Daily</button><button data-p="week">Weekly</button><button data-p="month">Monthly</button></div>
       </div>
+      <div><button class="btn" id="apply">Apply</button></div>
+      <div><button class="ghost" id="refresh">Refresh data</button></div>
       <div id="asof" class="hint" style="margin:0 0 8px auto"></div>
     </div>
   </div>
@@ -81,7 +87,7 @@ tr.tot td{font-weight:700;background:#f7faff}
 </div>
 <script>
 (function () {
-  var ROWS = [], state = { tab: 'ov', per: 'day' };
+  var ROWS = [], state = { tab: 'ov', per: 'day' }, pendPer = 'day', A = { f: '', t: '', p: '' }, loadedAt = null;
   var PALETTE = ['#255CC1', '#1a9e5c', '#e03e3e', '#d98a00', '#7a4cc2', '#12a4b8', '#8aa4cc', '#c2528a', '#5d6d7e'];
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -117,7 +123,7 @@ tr.tot td{font-weight:700;background:#f7faff}
     return a;
   }
   function filtered() {
-    var f = $('from').value, t = $('to').value, p = $('prod').value;
+    var f = A.f, t = A.t, p = A.p;
     return ROWS.filter(function (r) { return (!f || r.d >= f) && (!t || r.d <= t) && (!p || r.p === p); });
   }
   function group(rows, keyFn) {
@@ -125,7 +131,7 @@ tr.tot td{font-weight:700;background:#f7faff}
   }
   // every period between from and to shows up, even with 0 calls
   function periodKeys(rows) {
-    var f = $('from').value || (rows[0] && rows[0].d), t = $('to').value || todayIST();
+    var f = A.f || (rows[0] && rows[0].d), t = A.t || todayIST();
     if (!f) return [];
     var keys = [], seen = {}, d = f, guard = 0;
     while (d <= t && guard++ < 400) { var k = pkey(d); if (!seen[k]) { seen[k] = 1; keys.push(k); } d = addDays(d, 1); }
@@ -241,22 +247,41 @@ tr.tot td{font-weight:700;background:#f7faff}
     $('body').innerHTML = state.tab === 'ov' ? overview(rows) : state.tab === 'pr' ? productwise(rows) : disposalwise(rows);
   }
 
-  function init() {
-    var t = todayIST(); $('to').value = t; $('from').value = addDays(t, -29);
-    ['from', 'to', 'prod'].forEach(function (id) { $(id).addEventListener('change', render); });
-    Array.prototype.forEach.call($('per').children, function (b) { b.addEventListener('click', function () { state.per = b.getAttribute('data-p'); Array.prototype.forEach.call($('per').children, function (x) { x.classList.toggle('on', x === b); }); render(); }); });
-    Array.prototype.forEach.call($('tabs').children, function (b) { b.addEventListener('click', function () { state.tab = b.getAttribute('data-t'); Array.prototype.forEach.call($('tabs').children, function (x) { x.classList.toggle('on', x === b); }); render(); }); });
-    $('msg').innerHTML = '<div class="hint">Loading…</div>';
-    fetch('/api/aicalls/summary', { credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
-      if (!x.ok || x.j.error) { $('msg').innerHTML = '<div class="card"><div class="err">' + esc(x.j.message || x.j.error || 'Could not load') + '</div></div>'; return; }
+  function apply() {
+    A = { f: $('from').value, t: $('to').value, p: $('prod').value };
+    if (A.f && A.t && A.f > A.t) { $('msg').innerHTML = '<div class="card"><div class="err">"From" is after "To". Please fix the dates.</div></div>'; return; }
+    $('msg').innerHTML = '';
+    state.per = pendPer;
+    render();
+  }
+  function stamp() {
+    $('asof').textContent = loadedAt ? 'Updated at ' + loadedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST' : '';
+  }
+  function load(fresh) {
+    $('apply').disabled = true; $('refresh').disabled = true;
+    $('asof').textContent = 'Loading…';
+    if (!ROWS.length) $('msg').innerHTML = '<div class="hint">Loading…</div>';
+    return fetch('/api/aicalls/summary' + (fresh ? '?fresh=1' : ''), { credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
+      if (!x.ok || x.j.error) { $('msg').innerHTML = '<div class="card"><div class="err">' + esc(x.j.message || x.j.error || 'Could not load') + '</div></div>'; $('asof').textContent = ''; return; }
       $('msg').innerHTML = '';
       ROWS = x.j.rows || [];
-      var ps = {}; ROWS.forEach(function (r) { ps[r.p] = 1; });
-      Object.keys(ps).sort().forEach(function (p) { var o = document.createElement('option'); o.value = p; o.textContent = p; $('prod').appendChild(o); });
-      $('asof').textContent = ROWS.length ? 'Data as of ' + new Date(x.j.as_of).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST' : '';
+      var keep = $('prod').value, ps = {}; ROWS.forEach(function (r) { ps[r.p] = 1; });
+      $('prod').innerHTML = '<option value="">All products</option>' + Object.keys(ps).sort().map(function (p) { return '<option value="' + esc(p) + '">' + esc(p) + '</option>'; }).join('');
+      $('prod').value = ps[keep] ? keep : '';
+      loadedAt = new Date(x.j.as_of); stamp();
       if (!ROWS.length) $('msg').innerHTML = '<div class="card"><div class="empty">The card returned no calls.</div></div>';
       render();
-    }).catch(function (e) { $('msg').innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>'; });
+    }).catch(function (e) { $('msg').innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div></div>'; $('asof').textContent = ''; })
+      .then(function () { $('apply').disabled = false; $('refresh').disabled = false; });
+  }
+  function init() {
+    var t = todayIST(); $('to').value = t; $('from').value = addDays(t, -29);
+    A = { f: $('from').value, t: $('to').value, p: '' };
+    $('apply').addEventListener('click', apply);
+    $('refresh').addEventListener('click', function () { load(true); });
+    Array.prototype.forEach.call($('per').children, function (b) { b.addEventListener('click', function () { pendPer = b.getAttribute('data-p'); Array.prototype.forEach.call($('per').children, function (x) { x.classList.toggle('on', x === b); }); }); });
+    Array.prototype.forEach.call($('tabs').children, function (b) { b.addEventListener('click', function () { state.tab = b.getAttribute('data-t'); Array.prototype.forEach.call($('tabs').children, function (x) { x.classList.toggle('on', x === b); }); render(); }); });
+    load(false);
   }
   init();
 })();
