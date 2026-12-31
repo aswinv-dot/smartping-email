@@ -11,6 +11,8 @@
 // old cookie format and Supabase users cannot sign in (a clear error is shown).
 
 import { signSession } from '../../lib/crmSession.js';
+import { fetchUserRow } from '../../lib/crmUsers.js';
+import { compactAccess } from '../../lib/access.js';
 
 if (!globalThis.crypto) {
   // eslint-disable-next-line global-require
@@ -96,7 +98,15 @@ export default async function handler(req, res) {
   const maxAge = 60 * 60 * 24 * 30; // 30 days
   let token;
   if (secret) {
-    token = await signSession(who, secret, maxAge);
+    // The shared login is an admin. A person from crm_users carries their role and tab access in the cookie.
+    let extra = { r: 'admin', sh: 1, t: Date.now() };
+    if (!viaShared) {
+      let row = null;
+      try { row = await fetchUserRow(who, 5000); } catch (e) { return res.status(503).json({ ok: false, error: 'Login service is unavailable right now. Please try again.' }); }
+      if (!row || !row.active) return res.status(401).json({ ok: false, error: 'Incorrect username or password' });
+      extra = { r: row.role, a: row.role === 'admin' ? {} : compactAccess(row.access), t: Date.now() };
+    }
+    token = await signSession(who, secret, maxAge, extra);
   } else if (viaShared) {
     token = Buffer.from(`${expectedUser}:${expectedPass}`).toString('base64'); // old format
   } else {

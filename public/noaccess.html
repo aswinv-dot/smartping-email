@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>No access — TerraTern</title>
+<link rel="icon" type="image/png" href="https://terratern.com/images/favicon.png"/>
+<link rel="stylesheet" href="/shell.css"/>
+<script src="/shell.js" defer></script>
+<style>
+body{background:#f4f7fc;color:#00215C;font-family:'Inter',system-ui,sans-serif;margin:0}
+.box{max-width:520px;margin:90px auto;padding:34px 32px;background:#fff;border:1px solid #dde6f5;border-radius:12px;box-shadow:0 1px 4px rgba(0,33,92,.08);text-align:center}
+.box h1{font-size:21px;margin:0 0 10px}
+.box p{font-size:14px;color:#5a7ab5;line-height:1.6;margin:0 0 18px}
+.box a{display:inline-block;background:#255CC1;color:#fff;text-decoration:none;font-weight:600;font-size:13px;padding:10px 20px;border-radius:6px}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>You don't have access to this page</h1>
+  <p>Your account is not set up for this tab. If you need it, ask an admin to give you access.</p>
+  <a href="/" id="go">Go to my first page</a>
+</div>
+<script>
+// Send the person to the first tab they are allowed to open.
+fetch('/api/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(me => {
+  if (!me) return;
+  const order = [['email.dashboard','/home.html'],['email.automation','/email-automation.html'],['email.campaigns','/compose.html'],['email.analytics','/analytics.html'],['email.journey','/conversions-journey.html'],['email.contacts','/contacts.html'],['wa.dashboard','/wa-overview.html'],['wa.automation','/wa-drip.html'],['wa.campaigns','/wa-campaigns.html'],['wa.journey','/wa-journey.html'],['wa.contacts','/wa-contacts.html'],['wa.manual','/wa-manual.html'],['aicalls.tracker','/ai-calls.html'],['capi.dashboard','/capi-dashboard.html'],['linktree.cms','/linktree-admin.html'],['alumni.cms','/alumni-webinar-admin.html']];
+  const hit = order.find(o => me.access && me.access[o[0]]);
+  const a = document.getElementById('go');
+  if (hit) a.href = hit[1]; else a.style.display = 'none';
+}).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Users &amp; Access — TerraTern</title>
+<link rel="icon" type="image/png" href="https://terratern.com/images/favicon.png"/>
+<link rel="stylesheet" href="/shell.css"/>
+<script src="/shell.js" defer></script>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{--navy:#00215C;--blue:#255CC1;--bg:#f4f7fc;--surface:#fff;--border:#dde6f5;--muted:#5a7ab5;--muted2:#8aa4cc;--green:#1a9e5c;--red:#e03e3e;--amber:#b07d00}
+body{background:var(--bg);color:var(--navy);font-family:'Inter',system-ui,sans-serif;margin:0;padding-bottom:80px}
+.wrap{max-width:1150px;margin:0 auto;padding:24px 32px}
+h1{font-size:22px;font-weight:800;margin:0}
+.sub{font-size:12px;color:var(--muted);margin:4px 0 18px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 1px 4px rgba(0,33,92,.08);padding:18px 22px;margin-bottom:18px}
+.sec{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{padding:8px 10px;background:#e8f0ff;color:var(--navy);font-size:10px;letter-spacing:1px;text-transform:uppercase;text-align:left;border-bottom:1px solid var(--border)}
+td{padding:9px 10px;border-bottom:1px solid #f0f4fb;color:#33508a;vertical-align:middle}
+.badge{display:inline-block;font-size:10px;font-weight:700;padding:3px 10px;border-radius:20px;letter-spacing:.5px}
+.b-admin{background:#e9e4ff;color:#5b3cc4}.b-user{background:#eef3ff;color:var(--blue)}.b-on{background:#e8f5e9;color:var(--green)}.b-off{background:#f5f5f5;color:var(--muted2)}
+.btn{background:var(--blue);color:#fff;border:none;padding:9px 18px;cursor:pointer;font:inherit;font-size:13px;font-weight:600;border-radius:6px}
+.btn:hover{background:var(--navy)}.btn:disabled{opacity:.5;cursor:not-allowed}
+.ghost{background:transparent;color:var(--blue);border:1.5px solid var(--blue);padding:7px 14px;cursor:pointer;font:inherit;font-size:12px;font-weight:600;border-radius:6px}
+.ghost:hover{background:var(--blue);color:#fff}
+.lbl{font-size:11px;letter-spacing:.5px;color:var(--muted);margin-bottom:5px;display:block;font-weight:600;text-transform:uppercase}
+.inp,.sel{width:100%;border:1.5px solid var(--border);border-radius:6px;padding:9px 12px;font:inherit;font-size:13px;color:var(--navy);background:#fff;outline:none}
+.inp:focus,.sel:focus{border-color:var(--blue)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:900px){.grid3{grid-template-columns:1fr}}
+.msg{font-size:12px;font-weight:600;margin-left:10px}.ok{color:var(--green)}.err{color:var(--red)}
+.hint{font-size:11px;color:var(--muted2);margin-top:5px;line-height:1.5}
+.notice{margin-bottom:14px;padding:12px 14px;border-radius:10px;background:#fef3c7;color:#92400e;font-size:13px;line-height:1.5}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
+.gh td{background:#f0f5ff;font-weight:700;color:var(--navy);font-size:12px}
+.lv{display:flex;gap:4px}
+.lv label{cursor:pointer}
+.lv input{display:none}
+.lv span{display:inline-block;padding:5px 14px;border:1.5px solid var(--border);border-radius:6px;font-size:12px;font-weight:600;color:var(--muted);background:#fff}
+.lv input:checked + span.n{background:#f5f5f5;border-color:#bbb;color:#555}
+.lv input:checked + span.v{background:#fff8e1;border-color:#e6c200;color:var(--amber)}
+.lv input:checked + span.e{background:#e8f5e9;border-color:var(--green);color:var(--green)}
+.lv input:disabled + span{opacity:.5;cursor:not-allowed}
+.row-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.empty{padding:24px;text-align:center;color:var(--muted2);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Users &amp; Access</h1>
+  <div class="sub">Choose who can open each tab. <b>No access</b> hides the tab and blocks it. <b>View</b> lets them look but not change anything. <b>Edit</b> allows everything. Changes apply within about 5 minutes, without logging anyone out.</div>
+
+  <div class="notice" id="not-ready" style="display:none">Run <b>crm_access.sql</b> in the SQL editor of the CRM login Supabase project first, then refresh.</div>
+  <div class="notice" id="load-err" style="display:none;background:#fdecea;color:#b91c1c"></div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+      <div class="sec" style="margin:0">Users</div>
+      <button class="btn" id="add-btn">+ Add user</button>
+    </div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Access</th><th>Last login</th><th></th></tr></thead>
+      <tbody id="users"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="card" id="editor" style="display:none">
+    <div class="sec" id="ed-title">Edit user</div>
+    <div class="grid3">
+      <div><label class="lbl">Email (username)</label><input class="inp" id="f-user" placeholder="name@terratern.com" autocomplete="off"/></div>
+      <div><label class="lbl">Name</label><input class="inp" id="f-name" placeholder="Full name" autocomplete="off"/></div>
+      <div><label class="lbl" id="f-pw-lbl">Password</label><input class="inp" id="f-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters"/><div class="hint" id="f-pw-hint"></div></div>
+      <div><label class="lbl">Role</label><select class="sel" id="f-role"><option value="user">User (uses the access below)</option><option value="admin">Admin (everything + this page)</option></select></div>
+      <div><label class="lbl">Status</label><select class="sel" id="f-active"><option value="1">On</option><option value="0">Off (cannot sign in)</option></select></div>
+    </div>
+    <div id="grid-wrap">
+      <div class="presets" id="presets"></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>Tab</th><th>Access</th></tr></thead><tbody id="grid"></tbody></table></div>
+    </div>
+    <div class="row-actions" style="margin-top:16px">
+      <button class="btn" id="save-btn">Save</button>
+      <button class="ghost" id="cancel-btn">Cancel</button>
+      <span class="msg" id="ed-msg"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const TABS = [
+  ['Email x SmartPing',[['email.dashboard','Dashboard'],['email.automation','Automation'],['email.campaigns','Campaigns'],['email.analytics','Analytics'],['email.journey','Conversions Journey'],['email.contacts','Contacts']]],
+  ['WhatsApp x SmartPing',[['wa.dashboard','Dashboard'],['wa.automation','Automation'],['wa.campaigns','Campaigns'],['wa.journey','Conversions Journey'],['wa.contacts','Contacts'],['wa.manual','Manual Send']]],
+  ['AI Calls',[['aicalls.tracker','AI Call Tracker']]],
+  ['Meta Ads x CAPI',[['capi.dashboard','Dashboard']]],
+  ['Social Media x Linktree',[['linktree.cms','CMS']]],
+  ['Ops x Alumni Webinar',[['alumni.cms','CMS']]],
+];
+const ALLKEYS = TABS.flatMap(g => g[1].map(t => t[0]));
+const PRESETS = [
+  ['Everything: edit', k => 'edit'],
+  ['Everything: view only', k => 'view'],
+  ['Email team: edit', k => k.startsWith('email.') ? 'edit' : 'none'],
+  ['WhatsApp team: edit', k => k.startsWith('wa.') ? 'edit' : 'none'],
+  ['Reports only: view', k => ['email.dashboard','email.analytics','email.journey','wa.dashboard','wa.journey','aicalls.tracker','capi.dashboard'].includes(k) ? 'view' : 'none'],
+  ['Nothing', k => 'none'],
+];
+let users = [], me = '', editing = null; // editing: null | {isNew, username}
+
+const fmt = v => { if (!v) return '–'; const d = new Date(v); return isNaN(d) ? '–' : d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+function summary(u) {
+  if (u.role === 'admin') return 'Everything (admin)';
+  const e = ALLKEYS.filter(k => u.access[k] === 'edit').length, v = ALLKEYS.filter(k => u.access[k] === 'view').length;
+  if (!e && !v) return '<span style="color:#b91c1c">No tabs</span>';
+  return e + ' edit' + (v ? ', ' + v + ' view' : '') + ' of ' + ALLKEYS.length;
+}
+async function load() {
+  try {
+    const r = await fetch('/api/users'); const d = await r.json();
+    if (d.error) { if (/crm_access\.sql/.test(d.error)) { $('not-ready').style.display = 'block'; $('users').innerHTML = ''; return; } throw new Error(d.error); }
+    $('not-ready').style.display = 'none'; $('load-err').style.display = 'none';
+    users = d.users; me = d.me;
+    $('users').innerHTML = users.length ? users.map(u =>
+      '<tr><td><b>' + esc(u.name || u.username) + '</b><div style="font-size:11px;color:#8aa4cc">' + esc(u.username) + '</div></td>' +
+      '<td><span class="badge ' + (u.role === 'admin' ? 'b-admin' : 'b-user') + '">' + u.role.toUpperCase() + '</span></td>' +
+      '<td><span class="badge ' + (u.active ? 'b-on' : 'b-off') + '">' + (u.active ? 'ON' : 'OFF') + '</span></td>' +
+      '<td>' + summary(u) + '</td><td>' + fmt(u.last_login_at) + '</td>' +
+      '<td><button class="ghost" data-u="' + esc(u.username) + '">Edit</button></td></tr>').join('') : '<tr><td colspan="6" class="empty">No users yet.</td></tr>';
+    document.querySelectorAll('button[data-u]').forEach(b => b.onclick = () => openEditor(b.getAttribute('data-u')));
+  } catch (e) { $('load-err').style.display = 'block'; $('load-err').textContent = "Couldn't load users: " + e.message; $('users').innerHTML = ''; }
+}
+function buildGrid(access) {
+  $('grid').innerHTML = TABS.map(g =>
+    '<tr class="gh"><td>' + esc(g[0]) + '</td><td><div class="lv" data-group="' + esc(g[0]) + '"><span style="font-size:11px;color:#5a7ab5;margin-right:6px;font-weight:600">Set all:</span>' +
+    ['none','view','edit'].map(l => '<button type="button" class="ghost" style="padding:3px 10px;font-size:11px" data-setall="' + esc(g[0]) + '|' + l + '">' + (l === 'none' ? 'No access' : l[0].toUpperCase() + l.slice(1)) + '</button>').join('') + '</div></td></tr>' +
+    g[1].map(t => '<tr><td style="padding-left:24px">' + esc(t[1]) + '</td><td><div class="lv">' +
+      [['none','n','No access'],['view','v','View'],['edit','e','Edit']].map(o => '<label><input type="radio" name="' + t[0] + '" value="' + o[0] + '"' + ((access[t[0]] || 'none') === o[0] ? ' checked' : '') + '/><span class="' + o[1] + '">' + o[2] + '</span></label>').join('') + '</div></td></tr>').join('')
+  ).join('');
+  document.querySelectorAll('[data-setall]').forEach(b => b.onclick = () => {
+    const [grp, lvl] = b.getAttribute('data-setall').split('|');
+    TABS.filter(g => g[0] === grp)[0][1].forEach(t => { const r = document.querySelector('input[name="' + t[0] + '"][value="' + lvl + '"]'); if (r) r.checked = true; });
+  });
+}
+function readGrid() { const o = {}; ALLKEYS.forEach(k => { const r = document.querySelector('input[name="' + k + '"]:checked'); if (r && r.value !== 'none') o[k] = r.value; }); return o; }
+function setGrid(fn) { ALLKEYS.forEach(k => { const r = document.querySelector('input[name="' + k + '"][value="' + fn(k) + '"]'); if (r) r.checked = true; }); }
+function roleChanged() { $('grid-wrap').style.display = $('f-role').value === 'admin' ? 'none' : 'block'; }
+function openEditor(username) {
+  const u = username ? users.find(x => x.username === username) : null;
+  editing = { isNew: !u, username: username || null };
+  $('editor').style.display = 'block'; $('ed-msg').textContent = '';
+  $('ed-title').textContent = u ? 'Edit ' + (u.name || u.username) : 'Add user';
+  $('f-user').value = u ? u.username : ''; $('f-user').disabled = !!u;
+  $('f-name').value = u ? u.name : ''; $('f-pw').value = '';
+  $('f-pw-lbl').textContent = u ? 'New password (optional)' : 'Temporary password';
+  $('f-pw-hint').textContent = u ? 'Leave empty to keep the current password. Passwords are never shown.' : 'Ask them to change it after the first login. Never send it in a public chat.';
+  $('f-role').value = u ? u.role : 'user'; $('f-active').value = !u || u.active ? '1' : '0';
+  const self = u && u.username.toLowerCase() === String(me).toLowerCase();
+  $('f-role').disabled = !!self; $('f-active').disabled = !!self;
+  buildGrid(u ? u.access : {}); roleChanged();
+  $('presets').innerHTML = '<span style="font-size:11px;color:#5a7ab5;font-weight:600;align-self:center">Quick fill:</span>' + PRESETS.map((p, i) => '<button type="button" class="ghost" data-p="' + i + '">' + esc(p[0]) + '</button>').join('');
+  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => setGrid(PRESETS[+b.getAttribute('data-p')][1]));
+  $('editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('add-btn').onclick = () => openEditor(null);
+$('cancel-btn').onclick = () => { $('editor').style.display = 'none'; editing = null; };
+$('f-role').onchange = roleChanged;
+$('save-btn').onclick = async () => {
+  const msg = $('ed-msg'); msg.className = 'msg'; msg.textContent = 'Saving...';
+  const body = { username: $('f-user').value.trim(), name: $('f-name').value.trim(), password: $('f-pw').value, role: $('f-role').value, active: $('f-active').value === '1', access: readGrid() };
+  if (body.role === 'user' && !Object.keys(body.access).length && !confirm('This user has no tabs at all and will see nothing. Save anyway?')) { msg.textContent = ''; return; }
+  $('save-btn').disabled = true;
+  try {
+    const r = await fetch('/api/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json(); if (d.error) throw new Error(d.error);
+    msg.className = 'msg ok'; msg.textContent = d.created ? '✓ User added' : '✓ Saved';
+    $('f-pw').value = ''; await load();
+    setTimeout(() => { $('editor').style.display = 'none'; }, 900);
+  } catch (e) { msg.className = 'msg err'; msg.textContent = 'Failed: ' + e.message; }
+  $('save-btn').disabled = false;
+};
+load();
+</script>
+</body>
+</html>
